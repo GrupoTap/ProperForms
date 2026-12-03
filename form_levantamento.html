@@ -2322,12 +2322,13 @@ var LEV_OLEO_NAO='Não identificável', LEV_ANO_MIN=1950, LEV_KW_CV=1.34, LEV_PI
 // o MESMO projeto e a MESMA chave anon (pública por design) do bloco ENVREG no topo; o crachá é o do PIN
 var LEV_SUPA='https://mxczeemglrehadjualvi.supabase.co';
 var LEV_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Y3plZW1nbHJlaGFkanVhbHZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ0Mjg4NzUsImV4cCI6MjEwMDAwNDg3NX0.TPToXpuPS6PvNzADaFqc7r7P9TIsS4DtGwm-n-0IXDw';
-var _levFabs=null, _levTecs=null, _levFabBusca=null, _levTecBusca=null, _levPick=null, _levRenovado={};
+var _levFabs=null, _levTecs=null, _levFabBusca=null, _levTecBusca=null, _levPick=null, _levRenovado={}, _levFalhou={};
+function levPodeTentar(q){ return !_levFalhou[q] || Date.now()-_levFalhou[q] > 60000; }   // sinal ruim: 1 tentativa por minuto, não 1 por toque
 
 function levS(v){ return String(v==null?'':v).trim(); }
 function levChave(s){ return levNorm(s).replace(/[^a-z0-9]/g,''); }       // = _pc_fab_chave do banco
 function levFmtUn(n){ return String(Math.round(Number(n)*100)/100).replace('.',','); }
-function levNumOk(s){ s=levS(s); return /^[0-9][0-9.,]*$/.test(s) && levNum(s)>0; }
+function levNumOk(s){ s=levS(s); return /^\d{1,3}(\.\d{3})+(,\d{1,3})?$|^\d{1,6}([.,]\d{1,3})?$/.test(s) && Math.round(levNum(s)*100)>0; }
 function levPh(it, x){ return levPcmVal(it) ? '' : (levCadEstado(it, x)==='semInfo' ? 'sem informação' : (it.ex || (it.obrig?'obrigatório':''))); }
 
 // ── o crachá do PIN (o mesmo critério do ENVREG) e a chamada ao banco ──
@@ -2356,7 +2357,7 @@ function levTecsLista(){ if(!_levTecs) _levTecs=levLs('lev::tecs'); return (_lev
 function levListaFabs(){
   levFabsLista();
   if(_levFabBusca) return _levFabBusca;
-  if(_levRenovado.fabs || navigator.onLine===false) return Promise.resolve(_levFabs);
+  if(_levRenovado.fabs || navigator.onLine===false || !levPodeTentar('fabs')) return Promise.resolve(_levFabs);
   _levRenovado.fabs=true;
   var off=false; try{ off=localStorage.getItem('lev_fab_supa')==='off'; }catch(e){}
   _levFabBusca=(off ? Promise.reject(new Error('lev_fab_supa=off')) : levSupaRpc('pc_fabricante_lista', {})).then(function(j){
@@ -2366,7 +2367,7 @@ function levListaFabs(){
     _levFabs={ em:Date.now(), fonte:'banco', lista:l }; levLs('lev::fabs', _levFabs);
   }).catch(function(e){
     try{ console.warn('[levantamento] fabricantes do banco:', e && e.message); }catch(_c){}
-    _levRenovado.fabs=false;
+    _levRenovado.fabs=false; _levFalhou.fabs=Date.now();
     if(_levFabs && _levFabs.fonte==='banco') return;              // a cópia do banco guardada continua valendo
     // reserva (o V1): as marcas do catálogo e do parque — o texto escolhido daqui ainda passa pela 🧹 Pendências
     return levGarantirCatalogo().then(function(){
@@ -2381,19 +2382,20 @@ function levListaFabs(){
 function levListaTecs(){
   levTecsLista();
   if(_levTecBusca) return _levTecBusca;
-  if(_levRenovado.tecs || navigator.onLine===false) return Promise.resolve(_levTecs);
+  if(_levRenovado.tecs || navigator.onLine===false || !levPodeTentar('tecs')) return Promise.resolve(_levTecs);
   _levRenovado.tecs=true;
   _levTecBusca=gcFetchJson({ action:'getUsuarios' }).then(function(d){
     var l=((d && (d.tecnicos || d.usuarios)) || []).filter(function(u){ return u && levS(u.nome); })
       .map(function(u){ return { id:levS(u.id), n:levS(u.nome) }; });   // só id e nome ficam no aparelho
     if(!d || d.status!=='ok' || !l.length) throw new Error('lista de técnicos vazia');
     _levTecs={ em:Date.now(), lista:l }; levLs('lev::tecs', _levTecs);
-  }).catch(function(){ _levRenovado.tecs=false; }).then(function(){ _levTecBusca=null; levListaChegou('tecs'); return _levTecs; });
+  }).catch(function(){ _levRenovado.tecs=false; _levFalhou.tecs=Date.now(); }).then(function(){ _levTecBusca=null; levListaChegou('tecs'); return _levTecs; });
   return _levTecBusca;
 }
 function levListasDaEtapa(id){ if(id==='e01'){ levListaFabs(); levGarantirCatalogo(); } }
 function levListaChegou(qual){
-  if(_levPick && _levPick.lista===qual && document.getElementById('levOv').classList.contains('open') && document.getElementById('levPickLista')) levPickRefazer();
+  if(_levPick && _levPick.lista===qual && document.getElementById('levOv').classList.contains('open') && document.getElementById('levPickLista')){
+    if(_ptrDown) setTimeout(function(){ levListaChegou(qual); }, 300); else levPickRefazer(); }   // nunca repinta a lista com o dedo nela
   var o=levAcharItem('id.fab'), nt=document.getElementById('cadnote-id.fab'); if(o && nt) nt.innerHTML=levCadNota(o.it);
   var o2=levAcharItem('id.modelo'), nt2=document.getElementById('cadnote-id.modelo'); if(o2 && nt2) nt2.innerHTML=levCadNota(o2.it);
 }
@@ -2406,9 +2408,9 @@ function levFabResolver(txt){
 }
 function levFabChave(txt){ return levChave(levFabResolver(txt) || txt); }
 function levSetores(){
-  var vis={}, out=[];
-  _maquinas.forEach(function(m){ var s=levS(m.location), k=levChave(s); if(k && !vis[k]){ vis[k]=1; out.push(s); } });
-  return out.sort(function(a,b){ return a.localeCompare(b,'pt-BR'); }).slice(0, 12);
+  var n={}, nome={};   // os mais usados no parque primeiro (12 botões); o resto pelo "Outro"
+  _maquinas.forEach(function(m){ var s=levS(m.location), k=levChave(s); if(k){ n[k]=(n[k]||0)+1; if(!nome[k]) nome[k]=s; } });
+  return Object.keys(n).sort(function(a,b){ return n[b]-n[a] || nome[a].localeCompare(nome[b],'pt-BR'); }).slice(0, 12).map(function(k){ return nome[k]; });
 }
 
 // ── as partes de um campo composto (o texto gravado é montado delas; o texto antigo é lido de volta) ──
@@ -2549,13 +2551,14 @@ function levHtmlTecs(it, x){
 }
 function levNotaEscolha(it, x){
   var fl=x.fl||{}, out='', p, n;
-  if(fl.v==='sl' || fl.cm==='sl' || fl.op==='sl') out+='<div class="lv-dif">✍ Digitado sem a lista (sem conexão) — o escritório confere.</div>';
+  if(fl.v==='sl' || fl.cm==='sl' || fl.op==='sl') out+='<div class="lv-dif">✍ Digitado sem conexão — o escritório confere.</div>';
   if(it.modo==='fab' && fl.v==='fora' && levS(x.v)){
     var r=levFabResolver(x.v);
     out+=r ? '<div class="lv-okv">✓ Está na lista como <b>'+esc(r)+'</b> <button type="button" class="lv-conf" data-a="pickUsar" data-id="'+attr(it.id)+'" data-c="v" data-v="'+attr(r)+'">Usar</button></div>'
-           : '<div class="lv-dif">⚠ Fabricante fora do cadastro: a máquina vai com este nome e o escritório identifica em 🧹 Pendências de cadastro.</div>';
+           : '<div class="lv-dif">⚠ Fora do cadastro — o escritório identifica (🧹 Pendências).</div>';
   }
-  if(it.modo==='ctrl' && fl.cm==='fora' && levS(levPartes(it, x).cm)) out+='<div class="lv-dif">⚠ Marca fora do cadastro de fabricantes — o escritório confere.</div>';
+  if(it.modo==='ctrl' && fl.cm==='fora' && levS(levPartes(it, x).cm)) out+='<div class="lv-dif">⚠ Marca fora do cadastro — o escritório confere.</div>';
+  if(it.modo==='tensao' && levS(x.v) && levCadInvalido(it, x)) out+='<div class="lv-dif">Estava «'+esc(x.v)+'» — escolha a tensão.</div>';
   if(it.modo==='pot' || it.modo==='vazao'){
     p=levPartes(it, x); n=levNum(p.n);
     if(!x.p && levS(x.v) && !p.u) out+='<div class="lv-dif">Estava «'+esc(x.v)+'» — escolha a unidade.</div>';
@@ -2576,7 +2579,7 @@ function levPickCfg(id, campo){
     c.itens=levFabsLista().map(function(f){
       var no=!!noParque[levChave(f.n)], i=item(f.n, [no ? 'no parque deste cliente' : '', f.ap.length ? 'também: '+f.ap.join(', ') : ''].filter(Boolean).join(' · '), f.ap.join(' '));
       i.prio=no ? 0 : 1; return i; }).sort(function(a, b){ return a.prio-b.prio || a.rot.localeCompare(b.rot, 'pt-BR'); });
-    c.sub=(_levFabs && _levFabs.fonte==='banco') ? 'Cadastro de fabricantes do PCM' : 'Marcas do catálogo (a lista do PCM não carregou)';
+    c.sub=(_levFabs && _levFabs.fonte==='banco') ? 'Cadastro de fabricantes do PCM' : 'Marcas do catálogo';
   } else if(id==='id.modelo' && campo==='v'){
     c.lista='cat'; c.titulo='Modelo'; c.fora='Não está no catálogo — digitar';
     var fab=levS(rv('id.fab')), fk=fab ? levFabChave(fab) : '', vis={}, todos=[], doFab=[];
@@ -2587,7 +2590,7 @@ function levPickCfg(id, campo){
       if(fk && levFabChave(m[0])===fk) doFab.push(item(m[1], det));
     });
     c.itens=(fk && doFab.length) ? doFab : todos;
-    c.sub=fk ? ('Catálogo · '+fab) : 'Catálogo (escolha o fabricante para filtrar)';
+    c.sub=fk ? ('Catálogo · '+fab) : 'Catálogo';
     if(fk && !doFab.length && todos.length) c.aviso='Nenhum modelo de '+fab+' no catálogo — mostrando todos.';
     c.itens.sort(function(a, b){ return a.rot.localeCompare(b.rot, 'pt-BR'); });
   } else if(id==='id.oleo' && campo==='op'){
@@ -2614,8 +2617,9 @@ function levPickAbrir(id, campo){
     +'<div class="lv-menu lv-pkl" id="levPickLista"></div><div id="levPickFora"></div>'
     +'<button type="button" class="lv-b" data-a="fecharFolha" style="width:100%;margin-top:8px">Voltar</button>');
   var pr=c.lista==='fabs' ? levListaFabs() : (c.lista==='tecs' ? levListaTecs() : levGarantirCatalogo());
-  c.carregando=!c.itens.length && !!(pr && (_levFabBusca || _levTecBusca || _catBusca));
+  c.carregando=!c.itens.length && !!(c.lista==='fabs' ? _levFabBusca : (c.lista==='tecs' ? _levTecBusca : _catBusca));
   levPickPintar();
+  Promise.resolve(pr).then(function(){ if(_levPick && _levPick.id===c.id && _levPick.campo===c.campo && _levPick.carregando) levPickRefazer(); });
 }
 function levPickRefazer(){ var a=_levPick; if(!a) return; var c=levPickCfg(a.id, a.campo); if(!c) return; c.q=a.q; _levPick=c; levPickPintar(); }
 function levPickPintar(){
@@ -2625,25 +2629,31 @@ function levPickPintar(){
   c.semLista=!c.itens.length && !c.carregando;
   if(sub) sub.textContent=c.carregando ? 'Carregando a lista…' : (c.semLista ? (navigator.onLine===false ? 'Sem conexão e sem lista guardada neste aparelho.' : 'A lista não carregou.') : c.sub);
   var h=c.aviso ? '<div class="lv-pkv">'+esc(c.aviso)+'</div>' : '';
-  achados.slice(0, LEV_PICK_MAX).forEach(function(i){ var it=c.itens[i]; h+='<button type="button" data-a="pickOk" data-v="'+i+'"><span>'+esc(it.rot)+(it.sub ? '<small>'+esc(it.sub)+'</small>' : '')+'</span></button>'; });
+  achados.slice(0, LEV_PICK_MAX).forEach(function(i){ var it=c.itens[i]; h+='<button type="button" data-a="pickOk" data-v="'+attr(it.v)+'"><span>'+esc(it.rot)+(it.sub ? '<small>'+esc(it.sub)+'</small>' : '')+'</span></button>'; });
   if(achados.length>LEV_PICK_MAX) h+='<div class="lv-pkv">Mostrando '+LEV_PICK_MAX+' de '+achados.length+' — digite mais letras na busca.</div>';
   else if(c.itens.length && !achados.length) h+='<div class="lv-pkv">Nada com “'+esc(c.q)+'” na lista.</div>';
   ls.innerHTML=h;
-  if(fo) fo.innerHTML=c.carregando ? '' : '<button type="button" class="lv-mais" data-a="pickFora">'+esc(c.semLista ? 'Digitar (sem a lista)' : c.fora)+'</button>';
+  if(fo) fo.innerHTML='<button type="button" class="lv-mais" data-a="pickFora">'+esc(c.semLista ? 'Digitar (sem a lista)' : c.fora)+'</button>';
 }
 function levPickFiltrar(q){ if(_levPick){ _levPick.q=q; levPickPintar(); } }
-function levPickOk(i){ var c=_levPick; if(!c || !c.itens[i]) return; levFecharFolha(); levEscSet(c.id, c.campo, c.itens[i].v); }
+function levPickOk(v){ var c=_levPick; if(!c || !levS(v)) return; levFecharFolha(); levEscSet(c.id, c.campo, v); }   // pelo VALOR: a lista pode ter sido refeita
 function levEscSet(id, campo, valor){
   var o=levAcharItem(id); if(!o) return; var it=o.it, x=R(id);
   x.fl=x.fl||{};
-  if(campo==='v'){ x.v=valor; x.toc=1; delete x.st; delete x.fl.v; }
-  else if(campo==='sel'){ var p=levPartes(it, x); p.sel=(p.sel||[]).concat([valor]); levEscPartes(it, x, p); }
+  if(campo==='v'){ var antes=levS(x.v); x.v=valor; x.toc=1; delete x.st; delete x.fl.v; if(id==='id.fab') levModeloDoFab(antes, valor); }
+  else if(campo==='sel'){ var p=levPartes(it, x); if(!(p.sel||[]).some(function(n){ return levChave(n)===levChave(valor); })) p.sel=(p.sel||[]).concat([valor]); levEscPartes(it, x, p); }
   else { var p2=levPartes(it, x); p2[campo]=valor; delete x.fl[campo]; levEscPartes(it, x, p2); }
   levTitulos(); levDepoisDeMudar(o);
 }
+// trocou o fabricante: o modelo do catálogo do fabricante ANTERIOR (que o novo não tem) sai, para não ir errado ao PCM
+function levModeloDoFab(antes, depois){
+  var mv=levS(rv('id.modelo')), ka=levFabChave(antes), kd=levFabChave(depois); if(!mv || !_catalogo || ka===kd) return;
+  var de=function(k){ return (_catalogo.models||[]).some(function(m){ return levChave(m[1])===levChave(mv) && levFabChave(m[0])===k; }); };
+  if(de(ka) && !de(kd)){ var xm=R('id.modelo'); xm.v=''; xm.toc=1; delete xm.st; if(xm.fl) delete xm.fl.v; toast('O modelo era do outro fabricante — escolha o modelo de novo.'); }
+}
 function levPickFora(){
   var c=_levPick; if(!c) return; levFecharFolha();
-  var o=levAcharItem(c.id); if(!o) return; var it=o.it, x=R(c.id), tipo=c.semLista ? 'sl' : 'fora';
+  var o=levAcharItem(c.id); if(!o) return; var it=o.it, x=R(c.id), tipo=(c.semLista && navigator.onLine===false) ? 'sl' : 'fora';
   x.fl=x.fl||{}; x.toc=1; delete x.st;
   if(c.campo==='v'){ x.fl.v=tipo; x.v=''; }
   else if(c.campo==='sel'){ x.fl.tf=tipo; levEscPartes(it, x, levPartes(it, x)); }
@@ -2748,7 +2758,7 @@ function levAcao(a, id, v, b){
     case 'semInfo': var si=R(id); if(si.st==='semInfo') delete si.st; else { si.st='semInfo'; si.v=''; delete si.p; delete si.fl; delete si.outra; } si.toc=1; levDepoisDeMudar(o); return;
     // V2 (#423) — escolher, não digitar
     case 'escolher': levPickAbrir(id, v||'v'); return;
-    case 'pickOk': levPickOk(parseInt(v, 10)); return;
+    case 'pickOk': levPickOk(v); return;
     case 'pickFora': levPickFora(); return;
     case 'pickUsar': levEscSet(id, b.getAttribute('data-c')||'v', v); return;
     case 'cadUn': var cu=R(id), pu=levPartes(it, cu); pu.u=v; levEscPartes(it, cu, pu); levDepoisDeMudar(o); return;
@@ -2843,6 +2853,7 @@ document.addEventListener('change', function(ev){
   if(k==='cadParte' && t.getAttribute('data-p')==='tf'){   // V2: o nome digitado vira um técnico da lista desta máquina
     var ot=levAcharItem(t.getAttribute('data-id')), xt=R(t.getAttribute('data-id'));
     if(ot){ var pt=levPartes(ot.it, xt), nov=String(pt.tf||'').split(/[,;\n]+/).map(levS).filter(Boolean);
+      nov=nov.filter(function(n, i){ return nov.map(levChave).indexOf(levChave(n))===i && !(pt.sel||[]).some(function(z){ return levChave(z)===levChave(n); }); });
       pt.sel=(pt.sel||[]).concat(nov); pt.dig=(pt.dig||[]).concat(nov); pt.tf=''; levEscPartes(ot.it, xt, pt); scheduleSave(); }
   }
   if(k==='med' || k==='cad' || k==='c' || k==='repAcao' || k==='v' || k==='ntd' || k==='motivo' || k==='repItem' || k==='cadNum' || k==='cadParte'){ _repPend=state.aberta; if(!_ptrDown) setTimeout(levFlushRepintar, 0); }
@@ -2859,19 +2870,21 @@ var _catBusca=null;
 function levGarantirCatalogo(){
   if(!_catalogo){ var c=levLs('lev::catalogo2'); if(c && c.models) _catalogo=c; try{ localStorage.removeItem('lev::catalogo'); }catch(e){} }
   if(_catBusca) return _catBusca;
-  if(navigator.onLine===false || (_catalogo && Date.now()-(_catalogo.em||0) < 6*3600000)) return Promise.resolve(_catalogo);
+  if(navigator.onLine===false || !levPodeTentar('cat') || (_catalogo && Date.now()-(_catalogo.em||0) < 6*3600000)) return Promise.resolve(_catalogo);
   _catBusca=gcFetchJson({ action:'getCatalogFull' }).then(function(d){
     if(!d || d.status!=='ok' || !Array.isArray(d.models)) throw new Error('catálogo indisponível');
     var ms=d.models.map(function(m){ return [levS(m.Marca), levS(m.Modelo), m.Tensao||'', m.Vazao_l_min||'', m.Corrente_A||'', m['Potência']||'', levS(m.ID)]; }).filter(function(m){ return m[1]; });
     var vis={}, oleos=[];
     (d.parts || []).forEach(function(pt){ var nm=levS(pt.Name), ref=levS(pt.OEM_Ref), k=levChave(nm+'|'+ref);
-      if(!nm || vis[k] || !/(^|[^a-z])oleo|lubrific|fluido/.test(levNorm(nm))) return; vis[k]=1;
+      if(!nm || vis[k] || !/^(oleo|lubrific|fluido(?! refrig))/.test(levNorm(nm))) return; vis[k]=1;
       oleos.push({ n:nm, ref:ref, mc:levS(pt.Part_Brand), mid:levS(pt.Model_ID) }); });
     _catalogo={ em:Date.now(), models:ms, oleos:oleos }; levLs('lev::catalogo2', _catalogo);
-  }).catch(function(e){ try{ console.warn('[levantamento] catálogo:', e && e.message); }catch(_c){} })
+  }).catch(function(e){ _levFalhou.cat=Date.now(); try{ console.warn('[levantamento] catálogo:', e && e.message); }catch(_c){} })
     .then(function(){ _catBusca=null; levListaChegou('cat'); return _catalogo; });
   return _catBusca;
 }
+
+function levListasCatalogo(){}   // V1 (datalist do fabricante/modelo): virou a folha de escolha no V2 (#423); fica pelo §4.1 (só aditivo)
 
 // ── folha (sheet) ──
 function levFolha(html){ var ov=document.getElementById('levOv'), sh=document.getElementById('levSh'); sh.innerHTML=html; ov.classList.add('open'); }
@@ -4314,8 +4327,8 @@ function lvDocLevantamentoCorpo(fotos){
   cj.identificacao.forEach(function(x){
     var estado = x.estado === 'corrigido' ? { txt:'corrigido · antes: ' + x.pcm, cor:LV_COR.at } : (x.estado === 'confere' ? { txt:'confere com o PCM', cor:LV_COR.ok }
       : (x.estado === 'semInfo' ? { txt:'sem informação', cor:LV_COR.suave } : (x.estado === 'preenchido' ? { txt:'preenchido no levantamento', cor:LV_COR.texto } : { txt:'—', cor:LV_COR.suave })));
-    if(x.digitado_sem_conexao) estado = { txt:'digitado sem conexão · o escritório confere', cor:LV_COR.at };        // V2 (#423)
-    else if(x.fora_da_lista) estado = { txt:'fora da lista · o escritório identifica', cor:LV_COR.at };
+    if(x.digitado_sem_conexao || x.fora_da_lista)   // V2 (#423): soma ao estado, não apaga o "corrigido · antes"
+      estado = { txt:(x.estado === 'corrigido' ? estado.txt + ' · ' : '') + (x.digitado_sem_conexao ? 'digitado sem conexão' : 'fora da lista') + ' · o escritório confere', cor:LV_COR.at };
     var v = x.valor; if(x.id === 'id.tipo') v = levTipoRot(v) || v;
     var o = levAcharItem(x.id); if(o && o.it.modo === 'op' && x.id !== 'id.tipo'){ (o.it.op || []).forEach(function(p){ if(p[0] === x.valor) v = p[1]; }); }
     linhasId.push([ x.rot, { txt:(v ? v + (x.un ? ' ' + lvUn(x.un) : '') : '—'), bold:!!v }, estado ]);
