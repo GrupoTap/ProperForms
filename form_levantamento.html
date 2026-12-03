@@ -1,8 +1,11 @@
 <!DOCTYPE html>
 <!--
   ════════════════════════════════════════════════════════════════════════════
-  form_levantamento.html — 02/12/2026 — build LEVANTAMENTO_V1
+  form_levantamento.html — 03/12/2026 — build LEVANTAMENTO_V2
   LEVANTAMENTO DE CONDIÇÃO para recuperação de máquinas — ProperCare-backlog#377.
+  V2 (ProperCare-backlog#423, parte 1): escolher, não digitar — fabricante da lista do PCM (banco), modelo do
+  catálogo do fabricante, potência e vazão com unidade em botões, tensão, gás, controlador, óleo, setor, técnicos
+  e ano por escolha. Digitar só fora da lista (pendência do escritório) ou sem conexão e sem lista guardada.
 
   O QUE É: o roteiro pré-montado (MODELO_LEVANTAMENTO) para coletar, máquina a
   máquina, tudo o que a proposta de recuperação precisa: identificação, instalação,
@@ -943,6 +946,23 @@ body.lev .thumb{width:54px;height:54px}
 .lv-ml .lv-ic{width:40px;height:40px}
 .lv-menu button{display:flex;width:100%;align-items:center;gap:10px;min-height:54px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;font:700 14.5px system-ui;margin-bottom:8px;padding:0 12px;cursor:pointer;color:#0f172a;text-align:left}
 .lv-menu button.er{color:#991b1b;border-color:#fca5a5}
+/* LEVANTAMENTO_V2 · escolher, não digitar (ProperCare-backlog#423) */
+.lv-pick{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;min-height:50px;border:1.5px dashed #94a3b8;border-radius:11px;background:#fff;padding:0 12px;font:600 15px system-ui;color:#64748b;cursor:pointer;text-align:left}
+.lv-pick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-pick b{font:700 12.5px system-ui;color:var(--a);white-space:nowrap}
+.lv-pick.on{border-style:solid;border-color:#cbd5e1;color:#0f172a}
+.lv-pick:active,.lv-useg button:active{background:var(--a3)}
+.lv-cp .lv-pick + input{margin-top:6px}
+.lv-unr{display:flex;gap:6px;align-items:stretch}
+body.lev .lv-unr input{flex:1;min-width:0;width:auto}
+.lv-useg{display:flex;flex-shrink:0;border:1.5px solid #cbd5e1;border-radius:11px;overflow:hidden}
+.lv-useg button{min-height:48px;min-width:46px;padding:0 8px;border:0;border-right:1px solid #cbd5e1;background:#fff;font:700 13px system-ui;color:#0f172a;cursor:pointer}
+.lv-useg button:last-child{border-right:0}
+.lv-useg button.on{background:var(--a);color:#fff}
+.lv-unr .lv-u{align-self:center;font:700 13px system-ui;color:#475569;min-width:24px;text-align:center}
+.lv-pkl{max-height:50vh;overflow:auto;margin:8px 0}
+.lv-pkl button span{flex:1;min-width:0}.lv-pkl button small{display:block;font:400 12px system-ui;color:#64748b}
+.lv-pkv{font:500 13px system-ui;color:#64748b;padding:10px 2px}
 @media (max-width:360px){ .lv-p4 button{font-size:13px} .lv-med .lv-vv{flex-wrap:wrap} }
 @media print{.lv-topo,.lv-trilho,.lv-pe,.lv-ov,#salvChip{display:none!important}}
 </style>
@@ -1222,8 +1242,10 @@ window.PS = (function(){
    COMO SE LÊ:
    • Etapa = um cartão da lista (00…09). Grupo = um bloco dentro da etapa.
    • Tipos de linha:
-       cad   dado de identificação (vem do PCM quando há; "Confere" / corrige)
-       esc   escolha única            txt  texto            num  número com unidade
+       cad   dado de identificação (vem do PCM quando há; "Confere" / corrige). O `modo` diz como se
+             ESCOLHE (V2, #423): op · fab · modelo · pot · vazao · tensao · gas · ctrl · oleo · local · ano
+             · num (número livre). Sem modo = texto. txt com modo:'tecs' = técnicos da lista.
+       esc   escolha única           txt  texto            num  número com unidade
        chk   OK · NOK · N.A. · N.T.   (NOK pede foto e comentário; N.T. pede o motivo)
        med   medição com unidade fixa (N.T. com motivo; fs = fases lado a lado)
        foto  ponto de foto obrigatório
@@ -1250,7 +1272,7 @@ var MODELO_LEVANTAMENTO = [
       { t:'esc', id:'ab.liga',  rot:'A máquina pode ser ligada?', op:['Sim','Não'], motivo:'Não', dica:'Não ⇒ os testes em funcionamento saem do roteiro' },
       { t:'esc', id:'ab.integ', rot:'Tem secador integrado?', op:['Sim','Não'], so:LEV_COMP },
       { t:'esc', id:'ab.oper',  rot:'Estava em operação na chegada?', op:['Sim','Não'] },
-      { t:'txt', id:'ab.tecs',  rot:'Técnicos presentes' }
+      { t:'txt', id:'ab.tecs',  rot:'Técnicos presentes', modo:'tecs' }
     ]}
   ]},
 
@@ -1260,21 +1282,21 @@ var MODELO_LEVANTAMENTO = [
       { t:'cad', id:'id.fab',    rot:'Fabricante', chave:'brand', modo:'fab', aprovar:true, obrig:true },
       { t:'cad', id:'id.modelo', rot:'Modelo', chave:'model', modo:'modelo', aprovar:true, obrig:true },
       { t:'cad', id:'id.serie',  rot:'Nº de série', chave:'serial', aprovar:true, obrig:true },
-      { t:'cad', id:'id.ano',    rot:'Ano de fabricação', chave:'year', modo:'num', ex:'ex.: 2010' },
+      { t:'cad', id:'id.ano',    rot:'Ano de fabricação', chave:'year', modo:'ano', ex:'ex.: 2010' },
       { t:'cad', id:'id.tag',    rot:'TAG / patrimônio do cliente', chave:'tag', aprovar:true },
-      { t:'cad', id:'id.local',  rot:'Setor / localização', chave:'location' },
-      { t:'cad', id:'id.pot',    rot:'Potência', chave:'power', ex:'ex.: 50 cv ou 37 kW' },
-      { t:'cad', id:'id.tensao', rot:'Tensão nominal', un:'V', modo:'num', chaveRo:'voltage' },
+      { t:'cad', id:'id.local',  rot:'Setor / localização', chave:'location', modo:'local' },
+      { t:'cad', id:'id.pot',    rot:'Potência', chave:'power', modo:'pot' },
+      { t:'cad', id:'id.tensao', rot:'Tensão nominal', un:'V', modo:'tensao', chaveRo:'voltage' },
       { t:'cad', id:'id.cor',    rot:'Corrente nominal de placa (motor principal)', un:'A', modo:'num', chaveRo:'corrente', so:LEV_COMP },
       { t:'cad', id:'id.corvent',rot:'Corrente de placa do motor do ventilador', un:'A', modo:'num', so:LEV_COMP },
       { t:'cad', id:'id.pmax',   rot:'Pressão máxima de trabalho', un:'bar', modo:'num', so:LEV_COMP },
-      { t:'cad', id:'id.vazao',  rot:'Vazão nominal', ex:'ex.: 6,2 m³/min', chaveRo:'vazao' },
+      { t:'cad', id:'id.vazao',  rot:'Vazão nominal', modo:'vazao', chaveRo:'vazao' },
       { t:'cad', id:'id.acion',  rot:'Acionamento', modo:'op', op:[['fixa','Velocidade fixa'],['inversor','Inversor']], so:LEV_COMP },
       { t:'cad', id:'id.partida',rot:'Partida', modo:'op', op:[['direta','Direta'],['estrela','Estrela-triângulo'],['soft','Soft-starter'],['inversor','Inversor']], so:LEV_COMP },
       { t:'cad', id:'id.refrig', rot:'Refrigeração', modo:'op', op:[['ar','Ar'],['agua','Água']] },
       { t:'cad', id:'id.transm', rot:'Transmissão', modo:'op', op:[['acopl','Acoplamento'],['correia','Correia'],['engren','Engrenagem']], so:LEV_COMP },
-      { t:'cad', id:'id.ctrl',   rot:'Controlador (marca / modelo)', so:LEV_COMP },
-      { t:'cad', id:'id.oleo',   rot:'Óleo em uso (se identificável)', so:LEV_COMP }
+      { t:'cad', id:'id.ctrl',   rot:'Controlador (marca / modelo)', modo:'ctrl', so:LEV_COMP },
+      { t:'cad', id:'id.oleo',   rot:'Óleo em uso (se identificável)', modo:'oleo', so:LEV_COMP }
     ]},
     { id:'idf', titulo:'Fotos obrigatórias', itens:[
       { t:'foto', id:'f.plaqueta',  rot:'Plaqueta do equipamento' },
@@ -1445,13 +1467,13 @@ var MODELO_LEVANTAMENTO = [
 
   { id:'e06', n:'06', titulo:'Secador', seca:true, grupos:[
     { id:'sp', titulo:'Plaqueta do secador', itens:[
-      { t:'cad', id:'sec.gas',     rot:'Gás refrigerante e carga (plaqueta)', ex:'ex.: R-410A · 1,9 kg' },
+      { t:'cad', id:'sec.gas',     rot:'Gás refrigerante e carga (plaqueta)', modo:'gas' },
       { t:'cad', id:'sec.corherm', rot:'Corrente de placa do compressor hermético', un:'A', modo:'num' },
       { t:'cad', id:'sec.corvent', rot:'Corrente de placa do ventilador do condensador', un:'A', modo:'num' },
       { t:'foto', id:'f.secplaqueta', rot:'Plaqueta do secador' }
     ]},
     { id:'sa', titulo:'Secador avulso', avul:true, itens:[
-      { t:'cad', id:'sec.vazao',   rot:'Vazão nominal do secador', ex:'ex.: 6 m³/min' },
+      { t:'cad', id:'sec.vazao',   rot:'Vazão nominal do secador', modo:'vazao' },
       { t:'cad', id:'sec.orvalho', rot:'Ponto de orvalho nominal', un:'°C', modo:'num' },
       { t:'multi', id:'sec.atende', rot:'Compressores atendidos' }
     ]},
@@ -1569,7 +1591,7 @@ async function gcFetchJson(payload, tentativas){
 function pgpUid(){ return 'uid_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10); }
 
 // ══ ESTADO ═════════════════════════════════════════════════════════════════
-const LEV_BUILD = 'LEVANTAMENTO_V1';
+const LEV_BUILD = 'LEVANTAMENTO_V2';
 const LEV_TIPO_FORM = 'levantamento';
 let _osId = '', _tarefaId = '', _draftId = '', _maqId = '';
 let _formUid = pgpUid();   // trocado pelo do rascunho no boot: recarregar não gera uid novo
@@ -1684,6 +1706,7 @@ function levPend(it){
     case 'cad':
       if(state.maq.nova && (it.id==='id.serie' || it.id==='id.tag') && levDuplicata(it.id)) return 'já existe no parque — use “É esta”';
       if(levPcmVal(it) && !x.toc) return 'conferir';
+      var inv=levCadInvalido(it, x); if(inv) return inv;
       if(String(x.v||'').trim()) return '';
       if(x.st==='semInfo' && !it.obrig) return '';
       return it.obrig ? 'obrigatório' : 'preencher ou marcar “sem informação”';
@@ -2067,6 +2090,7 @@ function levPintarMaq(){
     +(levPausado() ? '<div class="lv-aviso" style="margin:10px 0 0">⏸ Pausado desde '+esc(levHHMM(state.horas.pausas[state.horas.pausas.length-1].de))+' — o tempo nesta máquina não conta.</div>' : '')+'</div>';
   levEtapas().forEach(function(et){ h+='<div id="et-'+et.id+'">'+levHtmlEtapa(et)+'</div>'; });
   document.getElementById('levMain').innerHTML=h;
+  levListasDaEtapa(state.aberta);   // V2: a lista da etapa aberta (só quando ela abre: abrir a máquina segue sem chamada)
   var tr=document.getElementById('levTrilho'); if(tr) tr.style.width=(P.tot ? Math.round((P.tot-P.falta)/P.tot*100) : 0)+'%';
   levPintarPe();
 }
@@ -2188,6 +2212,7 @@ function levHtmlItem(it){
     return h3+'</div>';
   }
   if(it.t==='txt'){
+    if(it.modo==='tecs') return levHtmlTecs(it, x);
     return '<div class="lv-cp" id="it-'+attr(it.id)+'"><div class="lv-rt"><span>'+esc(it.rot)+'</span>'+(levPend(it)?'<span class="lv-req">obrigatório</span>':'')+'</div>'
       +'<textarea data-in="v" data-id="'+attr(it.id)+'" rows="2" placeholder="'+attr(it.ex||'')+'">'+esc(x.v||'')+'</textarea></div>';
   }
@@ -2235,9 +2260,10 @@ function levHtmlCad(it, x){
   var h='<div class="lv-cp" id="it-'+attr(it.id)+'"><div class="lv-rt"><span>'+esc(it.rot)+(it.un?' ('+esc(it.un)+')':'')+'</span>'+bt+'</div>';
   if(it.modo==='op'){
     h+='<div class="lv-chips sel">'+it.op.map(function(o){ return '<button type="button" class="'+(v===o[0]?'on':'')+'" data-a="cadOp" data-id="'+attr(it.id)+'" data-v="'+attr(o[0])+'">'+esc(o[1])+'</button>'; }).join('')+'</div>';
+  } else if(it.modo && levEscHtml[it.modo]){
+    h+=levEscHtml[it.modo](it, x);
   } else {
-    var lista=(it.modo==='fab') ? ' list="levFabs"' : (it.modo==='modelo' ? ' list="levModelos"' : '');
-    h+='<input type="text"'+(it.modo==='num'?' inputmode="decimal"':'')+lista+' autocomplete="off" data-in="cad" data-id="'+attr(it.id)+'" value="'+attr(v)+'" placeholder="'+attr(pv ? '' : (st==='semInfo' ? 'sem informação' : (it.ex || (it.obrig?'obrigatório':''))))+'">';
+    h+='<input type="text"'+(it.modo==='num'?' inputmode="decimal"':'')+' autocomplete="off" data-in="cad" data-id="'+attr(it.id)+'" value="'+attr(v)+'" placeholder="'+attr(levPh(it, x))+'">';
   }
   h+='<div id="cadnote-'+attr(it.id)+'">'+levCadNota(it)+'</div>';
   return h+'</div>';
@@ -2251,11 +2277,12 @@ function levCadNota(it){
   }
   if(it.modo==='modelo' && String(x.v||'').trim()) out+=levNotaModelo(String(x.v));
   if(it.id==='id.serie' || it.id==='id.tag') out+=levNotaDuplicata(it.id);
+  if(it.modo && st!=='semInfo') out+=levNotaEscolha(it, x);
   return out;
 }
 function levNotaModelo(v){
   if(!_catalogo) return '';
-  var fab=levNorm(rv('id.fab')), ok=_catalogo.models.some(function(m){ return levNorm(m[1])===levNorm(v) && (!fab || levNorm(m[0])===fab); });
+  var fab=levFabChave(rv('id.fab')), ok=_catalogo.models.some(function(m){ return levNorm(m[1])===levNorm(v) && (!fab || levFabChave(m[0])===fab); });
   return ok ? '<div class="lv-okv">✓ Está no catálogo — peças e intervalos já vêm do modelo</div>'
             : '<div class="lv-dif">⚠ Modelo fora do catálogo: é aceito e fica pendente para o escritório.</div>';
 }
@@ -2272,6 +2299,377 @@ function levNotaDuplicata(id){
     +'<button type="button" class="lv-conf" data-a="usarDup" data-id="'+attr(dup.id)+'">É esta — usar</button></div>';
   return '<div class="lv-okv">✓ Nenhuma máquina com '+(campo==='serial'?'essa série':'essa TAG')+' neste cliente</div>';
 }
+// ══ ESCOLHER, NÃO DIGITAR (LEVANTAMENTO_V2 · ProperCare-backlog#423, parte 1) ═══════════════════════
+// A regra do PCM (regras/telas.md §5.8): o campo que tem lista no PCM se ESCOLHE da MESMA lista; digitar só
+// fora da lista (vira pendência visível do escritório) ou sem conexão e sem lista guardada (selo "digitado sem
+// conexão"). O valor gravado continua no MESMO campo e no MESMO texto que o PCM usa — laudo, saveMachine,
+// correções e campos_json não mudam de forma.
+//   · fabricante e marca do controlador: pc_fabricante_lista (a lista do PCM, com apelidos; busca sem acento).
+//     Fora da lista: a máquina vai com o texto e aparece sozinha em 🧹 Pendências de cadastro (cad_pendencias).
+//   · modelo: o catálogo (getCatalogFull) do fabricante escolhido · óleo: os óleos do catálogo
+//   · técnicos: getUsuarios (no aparelho ficam só id e nome) · setor: os setores já usados no parque do cliente
+//   · potência: número + CV · HP · kW, gravada como no PCM V373 ("40 CV"; kW × 1,34 é a conta do _crm_hp)
+//   · vazão: número + m³/min · l/min · pcm · tensão: 220 · 380 · 440 ou outra · gás da lista + carga em kg
+//   · ano de fabricação: de 1950 até o ano corrente
+// As listas ficam guardadas no aparelho; com sinal, renovam-se uma vez por abertura quando a etapa que as usa
+// abre (o catálogo, pesado, só se a cópia tem mais de 6 h). Abrir a máquina continua sem chamada ao servidor.
+// Chave de volta da lista do banco: localStorage lev_fab_supa = 'off' (os fabricantes saem do catálogo e do
+// parque, como no V1).
+var LEV_POT_UN=['CV','HP','kW'], LEV_VAZ_UN=['m³/min','l/min','pcm'], LEV_TENSOES=['220','380','440'];
+var LEV_GASES=['R-134a','R-404A','R-407C','R-410A','R-22','R-513A'];
+var LEV_OLEO_TIPOS=['Mineral','Semissintético','Sintético','Não identificável'];
+var LEV_OLEO_NAO='Não identificável', LEV_ANO_MIN=1950, LEV_KW_CV=1.34, LEV_PICK_MAX=60;
+// o MESMO projeto e a MESMA chave anon (pública por design) do bloco ENVREG no topo; o crachá é o do PIN
+var LEV_SUPA='https://mxczeemglrehadjualvi.supabase.co';
+var LEV_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Y3plZW1nbHJlaGFkanVhbHZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ0Mjg4NzUsImV4cCI6MjEwMDAwNDg3NX0.TPToXpuPS6PvNzADaFqc7r7P9TIsS4DtGwm-n-0IXDw';
+var _levFabs=null, _levTecs=null, _levFabBusca=null, _levTecBusca=null, _levPick=null, _levRenovado={};
+
+function levS(v){ return String(v==null?'':v).trim(); }
+function levChave(s){ return levNorm(s).replace(/[^a-z0-9]/g,''); }       // = _pc_fab_chave do banco
+function levFmtUn(n){ return String(Math.round(Number(n)*100)/100).replace('.',','); }
+function levNumOk(s){ s=levS(s); return /^[0-9][0-9.,]*$/.test(s) && levNum(s)>0; }
+function levPh(it, x){ return levPcmVal(it) ? '' : (levCadEstado(it, x)==='semInfo' ? 'sem informação' : (it.ex || (it.obrig?'obrigatório':''))); }
+
+// ── o crachá do PIN (o mesmo critério do ENVREG) e a chamada ao banco ──
+function levSupaToken(){
+  try{
+    var s=levSess(), uid=s && (s.id_tecnico || (s.tecnico && s.tecnico.id));
+    if(!s || !s.supa_token || !uid) return null;
+    var c=JSON.parse(atob(String(s.supa_token).split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))||{};
+    if(String(c.sub)!==String(uid) || c.pc_pin!=='1' || !((c.exp||0)-Date.now()/1000>120)) return null;
+    return s.supa_token;
+  }catch(e){ return null; }
+}
+async function levSupaRpc(nome, corpo){
+  var tok=levSupaToken(); if(!tok) throw new Error('sem o crachá do PIN');
+  var opts={ method:'POST', headers:{ apikey:LEV_ANON, Authorization:'Bearer '+tok, 'Content-Type':'application/json' }, body:JSON.stringify(corpo||{}) };
+  var sinal=_gasSinal(15000); if(sinal) opts.signal=sinal;
+  var r=await fetch(LEV_SUPA+'/rest/v1/rpc/'+nome, opts), j=null;
+  try{ j=await r.json(); }catch(e){}
+  if(!r.ok || !j) throw new Error((j && (j.message || j.hint)) || ('HTTP '+r.status));
+  return j;
+}
+
+// ── as listas (guardadas no aparelho) ──
+function levFabsLista(){ if(!_levFabs) _levFabs=levLs('lev::fabs'); return (_levFabs && _levFabs.lista) || []; }
+function levTecsLista(){ if(!_levTecs) _levTecs=levLs('lev::tecs'); return (_levTecs && _levTecs.lista) || []; }
+function levListaFabs(){
+  levFabsLista();
+  if(_levFabBusca) return _levFabBusca;
+  if(_levRenovado.fabs || navigator.onLine===false) return Promise.resolve(_levFabs);
+  _levRenovado.fabs=true;
+  var off=false; try{ off=localStorage.getItem('lev_fab_supa')==='off'; }catch(e){}
+  _levFabBusca=(off ? Promise.reject(new Error('lev_fab_supa=off')) : levSupaRpc('pc_fabricante_lista', {})).then(function(j){
+    var l=((j && j.fabricantes) || []).filter(function(f){ return f && levS(f.nome); }).map(function(f){
+      return { n:levS(f.nome), ap:(f.apelidos||[]).map(function(a){ return levS(a && a.texto); }).filter(Boolean) }; });
+    if(!l.length) throw new Error('a lista do banco veio vazia');
+    _levFabs={ em:Date.now(), fonte:'banco', lista:l }; levLs('lev::fabs', _levFabs);
+  }).catch(function(e){
+    try{ console.warn('[levantamento] fabricantes do banco:', e && e.message); }catch(_c){}
+    _levRenovado.fabs=false;
+    if(_levFabs && _levFabs.fonte==='banco') return;              // a cópia do banco guardada continua valendo
+    // reserva (o V1): as marcas do catálogo e do parque — o texto escolhido daqui ainda passa pela 🧹 Pendências
+    return levGarantirCatalogo().then(function(){
+      var vis={}, l=[];
+      ((_catalogo && _catalogo.models) || []).map(function(m){ return m[0]; }).concat(_maquinas.map(function(m){ return m.brand; })).forEach(function(b){
+        var n=levS(b), k=levChave(n); if(k && !vis[k]){ vis[k]=1; l.push({ n:n, ap:[] }); } });
+      if(l.length){ _levFabs={ em:Date.now(), fonte:'catalogo', lista:l }; levLs('lev::fabs', _levFabs); }
+    });
+  }).then(function(){ _levFabBusca=null; levListaChegou('fabs'); return _levFabs; });
+  return _levFabBusca;
+}
+function levListaTecs(){
+  levTecsLista();
+  if(_levTecBusca) return _levTecBusca;
+  if(_levRenovado.tecs || navigator.onLine===false) return Promise.resolve(_levTecs);
+  _levRenovado.tecs=true;
+  _levTecBusca=gcFetchJson({ action:'getUsuarios' }).then(function(d){
+    var l=((d && (d.tecnicos || d.usuarios)) || []).filter(function(u){ return u && levS(u.nome); })
+      .map(function(u){ return { id:levS(u.id), n:levS(u.nome) }; });   // só id e nome ficam no aparelho
+    if(!d || d.status!=='ok' || !l.length) throw new Error('lista de técnicos vazia');
+    _levTecs={ em:Date.now(), lista:l }; levLs('lev::tecs', _levTecs);
+  }).catch(function(){ _levRenovado.tecs=false; }).then(function(){ _levTecBusca=null; levListaChegou('tecs'); return _levTecs; });
+  return _levTecBusca;
+}
+function levListasDaEtapa(id){ if(id==='e01'){ levListaFabs(); levGarantirCatalogo(); } }
+function levListaChegou(qual){
+  if(_levPick && _levPick.lista===qual && document.getElementById('levOv').classList.contains('open') && document.getElementById('levPickLista')) levPickRefazer();
+  var o=levAcharItem('id.fab'), nt=document.getElementById('cadnote-id.fab'); if(o && nt) nt.innerHTML=levCadNota(o.it);
+  var o2=levAcharItem('id.modelo'), nt2=document.getElementById('cadnote-id.modelo'); if(o2 && nt2) nt2.innerHTML=levCadNota(o2.it);
+}
+// o fabricante de um texto: o nome da lista (pelo nome ou por um apelido), ou '' se não está nela
+function levFabResolver(txt){
+  var k=levChave(txt); if(!k) return '';
+  var l=levFabsLista();
+  for(var i=0;i<l.length;i++){ if(levChave(l[i].n)===k || l[i].ap.some(function(a){ return levChave(a)===k; })) return l[i].n; }
+  return '';
+}
+function levFabChave(txt){ return levChave(levFabResolver(txt) || txt); }
+function levSetores(){
+  var vis={}, out=[];
+  _maquinas.forEach(function(m){ var s=levS(m.location), k=levChave(s); if(k && !vis[k]){ vis[k]=1; out.push(s); } });
+  return out.sort(function(a,b){ return a.localeCompare(b,'pt-BR'); }).slice(0, 12);
+}
+
+// ── as partes de um campo composto (o texto gravado é montado delas; o texto antigo é lido de volta) ──
+function levPartes(it, x){
+  if(x.p) return x.p;
+  var v=levS(x.v), p={}, m, n;
+  switch(it.modo){
+    case 'pot':       // o MESMO critério do banco (_crm_hp) e do PCM V373: 1º número COM unidade
+      m=/([0-9]+(?:[.,][0-9]+)?)\s*(hp|cv|kw)/i.exec(v);
+      if(m){ p.n=m[1]; p.u=m[2].toLowerCase()==='kw' ? 'kW' : m[2].toUpperCase(); } else { n=/([0-9]+(?:[.,][0-9]+)*)/.exec(v); p.n=n ? n[1] : ''; p.u=''; }
+      break;
+    case 'vazao':
+      m=/([0-9]+(?:[.,][0-9]+)*)\s*(m³\s*\/\s*min|m3\s*\/\s*min|m³|m3|l\s*\/\s*min|lpm|pcm|cfm)/i.exec(v);
+      if(m){ p.n=m[1]; var u=m[2].toLowerCase().replace(/\s/g,''); p.u=/^m/.test(u) ? 'm³/min' : (/^l/.test(u) ? 'l/min' : 'pcm'); }
+      else { n=/([0-9]+(?:[.,][0-9]+)*)/.exec(v); p.n=n ? n[1] : ''; p.u=''; }
+      break;
+    case 'gas':
+      var g0=levS(v.split('·')[0]), gl=LEV_GASES.filter(function(g){ return levChave(g)===levChave(g0); })[0];
+      p.g=gl || ((g0 && !/kg/i.test(g0)) ? '_o' : ''); p.go=(p.g==='_o') ? g0 : '';
+      m=/([0-9]+(?:[.,][0-9]+)?)\s*kg/i.exec(v); p.kg=m ? m[1] : '';
+      break;
+    case 'ctrl':
+      var ix=v.indexOf(' / '); if(ix>=0){ p.cm=levS(v.slice(0, ix)); p.cmod=levS(v.slice(ix+3)); } else { p.cm=''; p.cmod=v; }
+      break;
+    case 'oleo':
+      var ps=v.split(' · '), ot=LEV_OLEO_TIPOS.filter(function(o){ return levChave(o)===levChave(ps[0]); })[0];
+      if(ot){ p.ot=ot; p.op=levS(ps.slice(1).join(' · ')); } else { p.ot=''; p.op=v; }
+      break;
+    case 'tecs':
+      p.sel=v.split(/[,;\n]+/).map(levS).filter(Boolean); p.tf='';
+      break;
+  }
+  return p;
+}
+function levGasNome(p){ return p.g==='_o' ? levS(p.go) : levS(p.g); }
+function levCompor(it, p){
+  switch(it.modo){
+    case 'pot': case 'vazao': return (levNumOk(p.n) && p.u) ? levFmtUn(levNum(p.n))+' '+p.u : '';
+    case 'gas': return [levGasNome(p), levNumOk(p.kg) ? levFmtUn(levNum(p.kg))+' kg' : ''].filter(Boolean).join(' · ');
+    case 'ctrl': return [levS(p.cm), levS(p.cmod)].filter(Boolean).join(' / ');
+    case 'oleo': return [p.ot||'', p.ot===LEV_OLEO_NAO ? '' : levS(p.op)].filter(Boolean).join(' · ');
+    case 'tecs': return (p.sel||[]).concat(String(p.tf||'').split(/[,;\n]+/)).map(levS).filter(Boolean).join(', ');
+  }
+  return '';
+}
+function levEscPartes(it, x, p){ x.p=p; x.v=levCompor(it, p); x.toc=1; delete x.st; }
+// o que falta num campo de escolha ('' = nada)
+function levCadInvalido(it, x){
+  if(x.st==='semInfo') return '';
+  var v=levS(x.v), p, ano=new Date().getFullYear();
+  switch(it.modo){
+    case 'pot': case 'vazao':
+      p=levPartes(it, x); if(!levS(p.n) && !v) return '';
+      if(!levNumOk(p.n)) return it.modo==='pot' ? 'número da potência' : 'número da vazão';
+      return p.u ? '' : 'escolher a unidade';
+    case 'ano':
+      if(!v) return ''; return (/^\d{4}$/.test(v) && Number(v)>=LEV_ANO_MIN && Number(v)<=ano) ? '' : 'ano entre '+LEV_ANO_MIN+' e '+ano;
+    case 'tensao':
+      if(!v) return ''; return (/^[0-9][0-9.,]*\s*v?$/i.test(v) && levNum(v.replace(/v$/i,''))>0 && levNum(v.replace(/v$/i,''))<=15000) ? '' : 'tensão em volts (número)';
+    case 'gas':
+      p=levPartes(it, x);
+      if(p.g==='_o' && !levS(p.go)) return 'dizer o gás';
+      if(levS(p.kg) && !levNumOk(p.kg)) return 'carga em kg (número)';
+      return (levS(p.kg) && !levGasNome(p)) ? 'escolher o gás' : '';
+    case 'ctrl':
+      p=levPartes(it, x); return (levS(p.cmod) && !levS(p.cm)) ? 'escolher a marca do controlador' : '';
+    case 'oleo':
+      p=levPartes(it, x); return (levS(p.op) && !p.ot) ? 'escolher o tipo de óleo' : '';
+  }
+  return '';
+}
+function levFl(x, tipo){ var f=x.fl||{}; return Object.keys(f).some(function(k){ return f[k]===tipo; }); }
+
+// ── o desenho de cada campo ──
+function levBtnPick(id, campo, valor, vazio){
+  return '<button type="button" class="lv-pick'+(valor?' on':'')+'" data-a="escolher" data-id="'+attr(id)+'" data-v="'+attr(campo)+'"><span>'+esc(valor || vazio)+'</span><b>'+(valor?'trocar':'escolher')+' ›</b></button>';
+}
+function levInputParte(it, x, parte, ph, extra){
+  var p=levPartes(it, x), fl=(x.fl||{})[parte];
+  return '<input type="text" autocomplete="off" data-in="cadParte" data-p="'+parte+'" data-id="'+attr(it.id)+'" value="'+attr(p[parte]||'')+'" placeholder="'+attr(ph)+'"'+(fl==='sl'?' data-sl="1"':'')+(extra||'')+'>';
+}
+function levHtmlPickV(it, x, vazio, ph){
+  var fl=(x.fl||{}).v, v=levS(x.v);
+  if(!fl) return levBtnPick(it.id, 'v', v, vazio);
+  return levBtnPick(it.id, 'v', '', vazio)
+    +'<input type="text" autocomplete="off" data-in="cad" data-id="'+attr(it.id)+'" value="'+attr(v)+'" placeholder="'+attr(ph)+'"'+(fl==='sl'?' data-sl="1"':'')+'>';
+}
+function levHtmlUn(it, x){
+  var p=levPartes(it, x), uns=it.modo==='pot' ? LEV_POT_UN : LEV_VAZ_UN;
+  return '<div class="lv-unr"><input type="text" inputmode="decimal" autocomplete="off" data-in="cadNum" data-id="'+attr(it.id)+'" value="'+attr(p.n||'')+'" placeholder="'+attr(levPh(it, x) || 'número')+'">'
+    +'<div class="lv-useg">'+uns.map(function(u){ return '<button type="button" class="'+(p.u===u?'on':'')+'" data-a="cadUn" data-id="'+attr(it.id)+'" data-v="'+attr(u)+'">'+esc(u)+'</button>'; }).join('')+'</div></div>';
+}
+var levEscHtml={
+  fab: function(it, x){ return levHtmlPickV(it, x, 'Escolher na lista', 'nome do fabricante'); },
+  modelo: function(it, x){ return levHtmlPickV(it, x, 'Escolher no catálogo', 'modelo'); },
+  pot: levHtmlUn, vazao: levHtmlUn,
+  ano: function(it, x){
+    return '<input type="text" inputmode="numeric" maxlength="4" autocomplete="off" data-in="cad" data-id="'+attr(it.id)+'" value="'+attr(x.v||'')+'" placeholder="'+attr(levPh(it, x))+'">';
+  },
+  tensao: function(it, x){
+    var v=levS(x.v), n=levNum(v.replace(/v$/i,'')), na=LEV_TENSOES.some(function(t){ return Number(t)===n; }), outra=!!x.outra || (!!v && !na);
+    return '<div class="lv-chips sel">'+LEV_TENSOES.map(function(t){ return '<button type="button" class="'+(!outra && Number(t)===n?'on':'')+'" data-a="cadOp" data-id="'+attr(it.id)+'" data-v="'+t+'">'+t+' V</button>'; }).join('')
+      +'<button type="button" class="'+(outra?'on':'')+'" data-a="cadOutra" data-id="'+attr(it.id)+'">Outra</button></div>'
+      +(outra ? '<input type="text" inputmode="decimal" autocomplete="off" data-in="cad" data-id="'+attr(it.id)+'" value="'+attr(v)+'" placeholder="tensão em V">' : '');
+  },
+  local: function(it, x){
+    var ops=levSetores(), v=levS(x.v), na=ops.some(function(s){ return levChave(s)===levChave(v); }), outra=!!x.outra || (!!v && !na) || !ops.length, h='';
+    if(ops.length) h+='<div class="lv-chips sel">'+ops.map(function(s){ return '<button type="button" class="'+(!outra && levChave(s)===levChave(v)?'on':'')+'" data-a="cadOp" data-id="'+attr(it.id)+'" data-v="'+attr(s)+'">'+esc(s)+'</button>'; }).join('')
+      +'<button type="button" class="'+(outra?'on':'')+'" data-a="cadOutra" data-id="'+attr(it.id)+'">Outro</button></div>';
+    if(outra) h+='<input type="text" autocomplete="off" data-in="cad" data-id="'+attr(it.id)+'" value="'+attr(v)+'" placeholder="'+attr(levPh(it, x) || 'setor / localização')+'">';
+    return h;
+  },
+  gas: function(it, x){
+    var p=levPartes(it, x);
+    return '<div class="lv-chips sel">'+LEV_GASES.concat(['_o']).map(function(g){ return '<button type="button" class="'+(p.g===g?'on':'')+'" data-a="cadParte" data-p="g" data-id="'+attr(it.id)+'" data-v="'+attr(g)+'">'+(g==='_o'?'Outro':esc(g))+'</button>'; }).join('')+'</div>'
+      +(p.g==='_o' ? levInputParte(it, x, 'go', 'qual gás') : '')
+      +'<div class="lv-lb">Carga</div><div class="lv-unr">'+levInputParte(it, x, 'kg', 'número', ' inputmode="decimal"')+'<span class="lv-u">kg</span></div>';
+  },
+  ctrl: function(it, x){
+    var p=levPartes(it, x), fl=(x.fl||{}).cm;
+    return '<div class="lv-lb">Marca</div>'+levBtnPick(it.id, 'cm', fl ? '' : levS(p.cm), 'Escolher na lista')
+      +(fl ? levInputParte(it, x, 'cm', 'marca do controlador') : '')
+      +'<div class="lv-lb">Modelo</div>'+levInputParte(it, x, 'cmod', 'modelo do controlador');
+  },
+  oleo: function(it, x){
+    var p=levPartes(it, x), fl=(x.fl||{}).op;
+    var h='<div class="lv-chips sel">'+LEV_OLEO_TIPOS.map(function(o){ return '<button type="button" class="'+(p.ot===o?'on':'')+'" data-a="cadParte" data-p="ot" data-id="'+attr(it.id)+'" data-v="'+attr(o)+'">'+esc(o)+'</button>'; }).join('')+'</div>';
+    if(p.ot!==LEV_OLEO_NAO && (p.ot || levS(p.op))) h+='<div class="lv-lb">Produto (se achar na lista)</div>'+levBtnPick(it.id, 'op', fl ? '' : levS(p.op), 'Escolher na lista do catálogo')+(fl ? levInputParte(it, x, 'op', 'produto') : '');
+    return h;
+  }
+};
+function levHtmlTecs(it, x){
+  var p=levPartes(it, x), fl=(x.fl||{}).tf;
+  return '<div class="lv-cp" id="it-'+attr(it.id)+'"><div class="lv-rt"><span>'+esc(it.rot)+'</span>'+(levPend(it)?'<span class="lv-req">obrigatório</span>':'')+'</div>'
+    +'<div class="lv-chips sel">'+(p.sel||[]).map(function(n){ return '<button type="button" class="on" data-a="tecTira" data-id="'+attr(it.id)+'" data-v="'+attr(n)+'" aria-label="Tirar '+attr(n)+'">'+esc(n)+' ✕</button>'; }).join('')
+    +'<button type="button" data-a="escolher" data-id="'+attr(it.id)+'" data-v="sel">＋ Técnico</button></div>'
+    +(fl ? levInputParte(it, x, 'tf', 'nome (separe por vírgula)') : '')+'</div>';
+}
+function levNotaEscolha(it, x){
+  var fl=x.fl||{}, out='', p, n;
+  if(fl.v==='sl' || fl.cm==='sl' || fl.op==='sl') out+='<div class="lv-dif">✍ Digitado sem a lista (sem conexão) — o escritório confere.</div>';
+  if(it.modo==='fab' && fl.v==='fora' && levS(x.v)){
+    var r=levFabResolver(x.v);
+    out+=r ? '<div class="lv-okv">✓ Está na lista como <b>'+esc(r)+'</b> <button type="button" class="lv-conf" data-a="pickUsar" data-id="'+attr(it.id)+'" data-c="v" data-v="'+attr(r)+'">Usar</button></div>'
+           : '<div class="lv-dif">⚠ Fabricante fora do cadastro: a máquina vai com este nome e o escritório identifica em 🧹 Pendências de cadastro.</div>';
+  }
+  if(it.modo==='ctrl' && fl.cm==='fora' && levS(levPartes(it, x).cm)) out+='<div class="lv-dif">⚠ Marca fora do cadastro de fabricantes — o escritório confere.</div>';
+  if(it.modo==='pot' || it.modo==='vazao'){
+    p=levPartes(it, x); n=levNum(p.n);
+    if(!x.p && levS(x.v) && !p.u) out+='<div class="lv-dif">Estava «'+esc(x.v)+'» — escolha a unidade.</div>';
+    else if(levNumOk(p.n) && it.modo==='pot' && p.u==='kW') out+='<div class="lv-ref">≈ '+esc(levFmtUn(n*LEV_KW_CV))+' CV (a conta do PCM)</div>';
+    else if(levNumOk(p.n) && it.modo==='vazao' && p.u==='l/min') out+='<div class="lv-ref">≈ '+esc(levFmtUn(n/1000))+' m³/min</div>';
+    else if(levNumOk(p.n) && it.modo==='vazao' && p.u==='pcm') out+='<div class="lv-ref">≈ '+esc(levFmtUn(n*0.0283))+' m³/min</div>';
+  }
+  return out;
+}
+
+// ── a folha de escolha (busca sem acento, por nome ou apelido) ──
+function levPickCfg(id, campo){
+  var x=state.r[id]||{}, c={ id:id, campo:campo, fora:'Não está na lista — digitar', itens:[], aviso:'' };
+  function item(v, sub, extra){ return { v:v, rot:v, sub:sub||'', k:levChave(v+' '+(sub||'')+' '+(extra||'')) }; }
+  if((id==='id.fab' && campo==='v') || (id==='id.ctrl' && campo==='cm')){
+    c.lista='fabs'; c.titulo=id==='id.fab' ? 'Fabricante' : 'Marca do controlador';
+    var noParque={}; _maquinas.forEach(function(m){ var k=levChave(m.brand); if(k) noParque[k]=1; });
+    c.itens=levFabsLista().map(function(f){
+      var no=!!noParque[levChave(f.n)], i=item(f.n, [no ? 'no parque deste cliente' : '', f.ap.length ? 'também: '+f.ap.join(', ') : ''].filter(Boolean).join(' · '), f.ap.join(' '));
+      i.prio=no ? 0 : 1; return i; }).sort(function(a, b){ return a.prio-b.prio || a.rot.localeCompare(b.rot, 'pt-BR'); });
+    c.sub=(_levFabs && _levFabs.fonte==='banco') ? 'Cadastro de fabricantes do PCM' : 'Marcas do catálogo (a lista do PCM não carregou)';
+  } else if(id==='id.modelo' && campo==='v'){
+    c.lista='cat'; c.titulo='Modelo'; c.fora='Não está no catálogo — digitar';
+    var fab=levS(rv('id.fab')), fk=fab ? levFabChave(fab) : '', vis={}, todos=[], doFab=[];
+    ((_catalogo && _catalogo.models) || []).forEach(function(m){
+      var k=levChave(m[0]+'|'+m[1]); if(vis[k]) return; vis[k]=1;
+      var det=[m[5], m[2] ? m[2]+' V' : ''].filter(function(z){ return levS(z); }).join(' · ');
+      todos.push(item(m[1], [m[0], det].filter(Boolean).join(' · ')));
+      if(fk && levFabChave(m[0])===fk) doFab.push(item(m[1], det));
+    });
+    c.itens=(fk && doFab.length) ? doFab : todos;
+    c.sub=fk ? ('Catálogo · '+fab) : 'Catálogo (escolha o fabricante para filtrar)';
+    if(fk && !doFab.length && todos.length) c.aviso='Nenhum modelo de '+fab+' no catálogo — mostrando todos.';
+    c.itens.sort(function(a, b){ return a.rot.localeCompare(b.rot, 'pt-BR'); });
+  } else if(id==='id.oleo' && campo==='op'){
+    c.lista='cat'; c.titulo='Óleo em uso'; c.sub='Óleos do catálogo';
+    var mod=levChave(rv('id.modelo')), ids={};
+    ((_catalogo && _catalogo.models) || []).forEach(function(m){ if(mod && levChave(m[1])===mod && m[6]) ids[m[6]]=1; });
+    c.itens=((_catalogo && _catalogo.oleos) || []).map(function(o){
+      var v=o.n+(o.ref ? ' — '+o.ref : ''), i=item(v, [ids[o.mid] ? 'do modelo desta máquina' : '', o.mc].filter(Boolean).join(' · '));
+      i.prio=ids[o.mid] ? 0 : 1; return i; }).sort(function(a, b){ return a.prio-b.prio || a.rot.localeCompare(b.rot, 'pt-BR'); });
+  } else if(id==='ab.tecs' && campo==='sel'){
+    c.lista='tecs'; c.titulo='Técnico presente'; c.sub='Usuários cadastrados'; c.fora='Não está na lista — digitar o nome';
+    var ja={}; (levPartes(levAcharItem(id).it, x).sel||[]).forEach(function(n){ ja[levChave(n)]=1; });
+    var eu=levChave(levTecNome());
+    c.itens=levTecsLista().filter(function(t){ return !ja[levChave(t.n)]; }).map(function(t){ var i=item(t.n); i.prio=levChave(t.n)===eu ? 0 : 1; return i; })
+      .sort(function(a, b){ return a.prio-b.prio || a.rot.localeCompare(b.rot, 'pt-BR'); });
+  } else return null;
+  return c;
+}
+function levPickAbrir(id, campo){
+  var c=levPickCfg(id, campo); if(!c) return;
+  _levPick=c; c.q='';
+  levFolha('<h3>'+esc(c.titulo)+'</h3><div class="lv-s" id="levPickSub"></div>'
+    +'<input type="text" id="levPickBusca" data-in="busca" inputmode="search" enterkeyhint="search" placeholder="Buscar (nome ou apelido)" autocomplete="off" name="lev_busca_nofill" data-lpignore="true" data-1p-ignore readonly onfocus="this.removeAttribute(\'readonly\')">'
+    +'<div class="lv-menu lv-pkl" id="levPickLista"></div><div id="levPickFora"></div>'
+    +'<button type="button" class="lv-b" data-a="fecharFolha" style="width:100%;margin-top:8px">Voltar</button>');
+  var pr=c.lista==='fabs' ? levListaFabs() : (c.lista==='tecs' ? levListaTecs() : levGarantirCatalogo());
+  c.carregando=!c.itens.length && !!(pr && (_levFabBusca || _levTecBusca || _catBusca));
+  levPickPintar();
+}
+function levPickRefazer(){ var a=_levPick; if(!a) return; var c=levPickCfg(a.id, a.campo); if(!c) return; c.q=a.q; _levPick=c; levPickPintar(); }
+function levPickPintar(){
+  var c=_levPick, ls=document.getElementById('levPickLista'), sub=document.getElementById('levPickSub'), fo=document.getElementById('levPickFora'); if(!c || !ls) return;
+  var q=levChave(c.q), achados=[];
+  c.itens.forEach(function(it, i){ if(!q || it.k.indexOf(q)>=0) achados.push(i); });
+  c.semLista=!c.itens.length && !c.carregando;
+  if(sub) sub.textContent=c.carregando ? 'Carregando a lista…' : (c.semLista ? (navigator.onLine===false ? 'Sem conexão e sem lista guardada neste aparelho.' : 'A lista não carregou.') : c.sub);
+  var h=c.aviso ? '<div class="lv-pkv">'+esc(c.aviso)+'</div>' : '';
+  achados.slice(0, LEV_PICK_MAX).forEach(function(i){ var it=c.itens[i]; h+='<button type="button" data-a="pickOk" data-v="'+i+'"><span>'+esc(it.rot)+(it.sub ? '<small>'+esc(it.sub)+'</small>' : '')+'</span></button>'; });
+  if(achados.length>LEV_PICK_MAX) h+='<div class="lv-pkv">Mostrando '+LEV_PICK_MAX+' de '+achados.length+' — digite mais letras na busca.</div>';
+  else if(c.itens.length && !achados.length) h+='<div class="lv-pkv">Nada com “'+esc(c.q)+'” na lista.</div>';
+  ls.innerHTML=h;
+  if(fo) fo.innerHTML=c.carregando ? '' : '<button type="button" class="lv-mais" data-a="pickFora">'+esc(c.semLista ? 'Digitar (sem a lista)' : c.fora)+'</button>';
+}
+function levPickFiltrar(q){ if(_levPick){ _levPick.q=q; levPickPintar(); } }
+function levPickOk(i){ var c=_levPick; if(!c || !c.itens[i]) return; levFecharFolha(); levEscSet(c.id, c.campo, c.itens[i].v); }
+function levEscSet(id, campo, valor){
+  var o=levAcharItem(id); if(!o) return; var it=o.it, x=R(id);
+  x.fl=x.fl||{};
+  if(campo==='v'){ x.v=valor; x.toc=1; delete x.st; delete x.fl.v; }
+  else if(campo==='sel'){ var p=levPartes(it, x); p.sel=(p.sel||[]).concat([valor]); levEscPartes(it, x, p); }
+  else { var p2=levPartes(it, x); p2[campo]=valor; delete x.fl[campo]; levEscPartes(it, x, p2); }
+  levTitulos(); levDepoisDeMudar(o);
+}
+function levPickFora(){
+  var c=_levPick; if(!c) return; levFecharFolha();
+  var o=levAcharItem(c.id); if(!o) return; var it=o.it, x=R(c.id), tipo=c.semLista ? 'sl' : 'fora';
+  x.fl=x.fl||{}; x.toc=1; delete x.st;
+  if(c.campo==='v'){ x.fl.v=tipo; x.v=''; }
+  else if(c.campo==='sel'){ x.fl.tf=tipo; levEscPartes(it, x, levPartes(it, x)); }
+  else { var p=levPartes(it, x); p[c.campo]=''; x.fl[c.campo]=tipo; levEscPartes(it, x, p); }
+  levDepoisDeMudar(o);
+  var alvo=c.campo==='v' ? 'input[data-in="cad"]' : 'input[data-p="'+(c.campo==='sel' ? 'tf' : c.campo)+'"]';
+  setTimeout(function(){ var box=document.getElementById('it-'+c.id), e=box && box.querySelector(alvo); if(e) e.focus(); }, 60);
+}
+function levCadAoVivo(t, id, x){   // depois de digitar: nota, botão Conferir e títulos — sem repintar o campo em foco
+  var oc=levAcharItem(id), nt=document.getElementById('cadnote-'+id); if(oc && nt) nt.innerHTML=levCadNota(oc.it);
+  if(oc){ var rt=t.closest('.lv-cp'), btn=rt && rt.querySelector('.lv-conf'); var st2=levCadEstado(oc.it, x);
+    if(btn && levPcmVal(oc.it) && btn.getAttribute('data-a')==='confere'){ btn.className='lv-conf'+((st2==='confere'||st2==='corrigido')?' on':''); btn.textContent=st2==='confere'?'✓ Confere':(st2==='corrigido'?'✓ Corrigido':'Conferir'); } }
+}
+// o que vai para o escritório conferir (fora da lista ou digitado sem conexão)
+function levConferirEscritorio(){
+  var out=[];
+  levEtapas().forEach(function(et){ levItensDe(et).forEach(function(o){ var x=state.r[o.it.id]||{}, f=x.fl||{};
+    Object.keys(f).forEach(function(k){ if(f[k]!=='fora' && f[k]!=='sl') return;
+      var p=levPartes(o.it, x), val=k==='v' ? levS(x.v) : levS(p[k]);
+      if(k==='tf') val=(p.dig||[]).concat(String(p.tf||'').split(/[,;\n]+/)).map(levS).filter(Boolean).join(', ');
+      if(!val) return;
+      out.push({ id:o.it.id, campo:o.it.rot, valor:val, motivo:f[k]==='sl' ? 'digitado sem conexão' : (o.it.modo==='modelo' ? 'fora do catálogo' : 'fora da lista') });
+    }); }); });
+  return out;
+}
+
 function levHtmlFotoBtns(pk, rot, obrig){
   var n=levFotoN(pk);
   return '<div class="lv-lb">'+esc(rot)+(obrig&&!n?' <span class="lv-req">obrigatório</span>':'')+'</div>'
@@ -2345,9 +2743,20 @@ function levAcao(a, id, v, b){
     case 'medNt': var y=R(id); if(y.ntOn){ delete y.ntOn; delete y.nt; delete y.ntd; } else { y.ntOn=true; delete y.nt; } levDepoisDeMudar(o); return;
     case 'esc': var z=R(id); z.v=v; if(it.motivo && v!==it.motivo) delete z.motivo;
       levDepoisDeMudar(o, true); return;
-    case 'cadOp': var w=R(id); w.v=v; w.toc=1; delete w.st; levDepoisDeMudar(o, id==='id.tipo'); if(id==='id.tipo') levIdxSet(_maqId, { tipo:v }); return;
-    case 'confere': var c=R(id); c.toc=1; if(!String(c.v||'').trim()) c.v=levPcmVal(it); levDepoisDeMudar(o); return;
-    case 'semInfo': var si=R(id); if(si.st==='semInfo') delete si.st; else { si.st='semInfo'; si.v=''; } si.toc=1; levDepoisDeMudar(o); return;
+    case 'cadOp': var w=R(id); w.v=v; w.toc=1; delete w.st; delete w.outra; levDepoisDeMudar(o, id==='id.tipo'); if(id==='id.tipo') levIdxSet(_maqId, { tipo:v }); return;
+    case 'confere': var c=R(id); c.toc=1; if(!String(c.v||'').trim()){ c.v=levPcmVal(it); delete c.p; delete c.fl; } levDepoisDeMudar(o); return;
+    case 'semInfo': var si=R(id); if(si.st==='semInfo') delete si.st; else { si.st='semInfo'; si.v=''; delete si.p; delete si.fl; delete si.outra; } si.toc=1; levDepoisDeMudar(o); return;
+    // V2 (#423) — escolher, não digitar
+    case 'escolher': levPickAbrir(id, v||'v'); return;
+    case 'pickOk': levPickOk(parseInt(v, 10)); return;
+    case 'pickFora': levPickFora(); return;
+    case 'pickUsar': levEscSet(id, b.getAttribute('data-c')||'v', v); return;
+    case 'cadUn': var cu=R(id), pu=levPartes(it, cu); pu.u=v; levEscPartes(it, cu, pu); levDepoisDeMudar(o); return;
+    case 'cadOutra': var co=R(id); co.outra=1; co.v=''; co.toc=1; delete co.st; levDepoisDeMudar(o);
+      setTimeout(function(){ var bx=document.getElementById('it-'+id), e=bx && bx.querySelector('input[data-in="cad"]'); if(e) e.focus(); }, 60); return;
+    case 'cadParte': var cq=R(id), pq=levPartes(it, cq), pt=b.getAttribute('data-p'); pq[pt]=(pq[pt]===v) ? '' : v; levEscPartes(it, cq, pq); levDepoisDeMudar(o);
+      if(v==='_o') setTimeout(function(){ var bx=document.getElementById('it-'+id), e=bx && bx.querySelector('input[data-p="go"]'); if(e) e.focus(); }, 60); return;
+    case 'tecTira': var tt=R(id), ptt=levPartes(it, tt); ptt.sel=(ptt.sel||[]).filter(function(n){ return n!==v; }); ptt.dig=(ptt.dig||[]).filter(function(n){ return n!==v; }); levEscPartes(it, tt, ptt); levDepoisDeMudar(o); return;
     case 'refNa': var rn=R(id); rn.na=!rn.na; if(rn.na) rn.v=''; levDepoisDeMudar(o); return;
     case 'multi': var mu=R(id); mu.v=mu.v||[]; var ix=mu.v.indexOf(v); if(ix>=0) mu.v.splice(ix,1); else mu.v.push(v); levDepoisDeMudar(o); return;
     case 'usarDup': levUsarDuplicata(id); return;
@@ -2401,12 +2810,17 @@ document.addEventListener('input', function(ev){
     case 'med': x=R(id); x.v=x.v||{}; x.v[t.getAttribute('data-f')]=t.value;
       var o=levAcharItem(id), st=document.getElementById('st-'+id); if(o && st) st.innerHTML=levStMedHtml(o.it); break;
     case 'cad': x=R(id); x.v=t.value; x.toc=1; if(t.value) delete x.st;
-      var oc=levAcharItem(id), nt=document.getElementById('cadnote-'+id); if(oc && nt) nt.innerHTML=levCadNota(oc.it);
-      if(oc){ var rt=t.closest('.lv-cp'), btn=rt && rt.querySelector('.lv-conf'); var st2=levCadEstado(oc.it, x);
-        if(btn && levPcmVal(oc.it)){ btn.className='lv-conf'+((st2==='confere'||st2==='corrigido')?' on':''); btn.textContent=st2==='confere'?'✓ Confere':(st2==='corrigido'?'✓ Corrigido':'Conferir'); } }
+      if(t.getAttribute('data-sl')){ x.fl=x.fl||{}; x.fl.v='sl'; }
+      levCadAoVivo(t, id, x);
       if(id==='id.serie' || id==='id.tag' || id==='id.fab' || id==='id.modelo') levTitulos();
       if(id==='id.fab' || id==='id.modelo') levGarantirCatalogo();
       break;
+    case 'cadNum': case 'cadParte':   // V2 (#423): número da potência/vazão e as partes dos campos compostos
+      x=R(id); var oq=levAcharItem(id); if(!oq) return; var pp=levPartes(oq.it, x);
+      pp[k==='cadNum' ? 'n' : t.getAttribute('data-p')]=t.value; levEscPartes(oq.it, x, pp);
+      levCadAoVivo(t, id, x);
+      break;
+    case 'busca': levPickFiltrar(t.value); return;
     case 'repAcao': var rs=levRepState(id); if(rs) rs.acao=t.value; break;
     case 'repItem': var rm=state.reparos.manuais.filter(function(m){ return m.uid===id; })[0]; if(rm) rm.item=t.value; break;
     default: return;
@@ -2426,7 +2840,12 @@ function levFlushRepintar(){ var et=_repPend; _repPend=''; var f=document.active
 document.addEventListener('change', function(ev){
   var t=ev.target; if(!t || !t.getAttribute || !t.getAttribute('data-in')) return;
   var k=t.getAttribute('data-in');
-  if(k==='med' || k==='cad' || k==='c' || k==='repAcao' || k==='v' || k==='ntd' || k==='motivo' || k==='repItem'){ _repPend=state.aberta; if(!_ptrDown) setTimeout(levFlushRepintar, 0); }
+  if(k==='cadParte' && t.getAttribute('data-p')==='tf'){   // V2: o nome digitado vira um técnico da lista desta máquina
+    var ot=levAcharItem(t.getAttribute('data-id')), xt=R(t.getAttribute('data-id'));
+    if(ot){ var pt=levPartes(ot.it, xt), nov=String(pt.tf||'').split(/[,;\n]+/).map(levS).filter(Boolean);
+      pt.sel=(pt.sel||[]).concat(nov); pt.dig=(pt.dig||[]).concat(nov); pt.tf=''; levEscPartes(ot.it, xt, pt); scheduleSave(); }
+  }
+  if(k==='med' || k==='cad' || k==='c' || k==='repAcao' || k==='v' || k==='ntd' || k==='motivo' || k==='repItem' || k==='cadNum' || k==='cadParte'){ _repPend=state.aberta; if(!_ptrDown) setTimeout(levFlushRepintar, 0); }
 }, false);
 function levUsarDuplicata(id){
   levFolha('<h3>Usar a máquina que já está no parque?</h3><div class="lv-s">O levantamento “Máquina nova” deste aparelho é descartado e a máquina do parque abre com a hora de agora.</div>'
@@ -2434,24 +2853,24 @@ function levUsarDuplicata(id){
   document.getElementById('levDupOk').onclick=async function(){ await levDescartarSilencioso(); levAbrirMaquina(id); };
 }
 
-// catálogo (só para máquina nova; uma vez por aparelho a cada 7 dias)
+// catálogo (modelos e óleos): guardado no aparelho; com sinal, renovado quando a cópia tem mais de 6 h (V2, #423:
+// vale para toda máquina, não só a nova — o modelo e o óleo se escolhem dele)
 var _catBusca=null;
 function levGarantirCatalogo(){
-  if(_catalogo || _catBusca || !state.maq.nova) return;
-  var c=levLs('lev::catalogo'); if(c && c.em && Date.now()-c.em < 7*86400000){ _catalogo=c; levListasCatalogo(); return; }
+  if(!_catalogo){ var c=levLs('lev::catalogo2'); if(c && c.models) _catalogo=c; try{ localStorage.removeItem('lev::catalogo'); }catch(e){} }
+  if(_catBusca) return _catBusca;
+  if(navigator.onLine===false || (_catalogo && Date.now()-(_catalogo.em||0) < 6*3600000)) return Promise.resolve(_catalogo);
   _catBusca=gcFetchJson({ action:'getCatalogFull' }).then(function(d){
-    var ms=((d && d.models) || []).map(function(m){ return [String(m.Marca||'').trim(), String(m.Modelo||'').trim(), m.Tensao||'', m.Vazao_l_min||'', m.Corrente_A||'', m['Potência']||'']; }).filter(function(m){ return m[1]; });
-    _catalogo={ em:Date.now(), models:ms }; levLs('lev::catalogo', _catalogo); levListasCatalogo();
-    var nt=document.getElementById('cadnote-id.modelo'), o=levAcharItem('id.modelo'); if(nt && o) nt.innerHTML=levCadNota(o.it);
-  }).catch(function(){}).then(function(){ _catBusca=null; });
-}
-function levListasCatalogo(){
-  var fabs={}, mods={};
-  _maquinas.forEach(function(m){ if(m.brand) fabs[m.brand]=1; });
-  ((_catalogo && _catalogo.models) || []).forEach(function(m){ if(m[0]) fabs[m[0]]=1; if(m[1]) mods[m[1]]=1; });
-  function dl(id, obj){ var e=document.getElementById(id); if(!e){ e=document.createElement('datalist'); e.id=id; document.body.appendChild(e); }
-    e.innerHTML=Object.keys(obj).sort().map(function(k){ return '<option value="'+attr(k)+'">'; }).join(''); }
-  dl('levFabs', fabs); dl('levModelos', mods);
+    if(!d || d.status!=='ok' || !Array.isArray(d.models)) throw new Error('catálogo indisponível');
+    var ms=d.models.map(function(m){ return [levS(m.Marca), levS(m.Modelo), m.Tensao||'', m.Vazao_l_min||'', m.Corrente_A||'', m['Potência']||'', levS(m.ID)]; }).filter(function(m){ return m[1]; });
+    var vis={}, oleos=[];
+    (d.parts || []).forEach(function(pt){ var nm=levS(pt.Name), ref=levS(pt.OEM_Ref), k=levChave(nm+'|'+ref);
+      if(!nm || vis[k] || !/(^|[^a-z])oleo|lubrific|fluido/.test(levNorm(nm))) return; vis[k]=1;
+      oleos.push({ n:nm, ref:ref, mc:levS(pt.Part_Brand), mid:levS(pt.Model_ID) }); });
+    _catalogo={ em:Date.now(), models:ms, oleos:oleos }; levLs('lev::catalogo2', _catalogo);
+  }).catch(function(e){ try{ console.warn('[levantamento] catálogo:', e && e.message); }catch(_c){} })
+    .then(function(){ _catBusca=null; levListaChegou('cat'); return _catalogo; });
+  return _catBusca;
 }
 
 // ── folha (sheet) ──
@@ -2554,7 +2973,7 @@ function levCamposJson(){
   var ident=[], chk=[], med=[], ref=[], outros=[];
   levEtapas().forEach(function(et){ levItensDe(et).forEach(function(o){ var it=o.it, x=state.r[it.id]||{};
     var base={ id:it.id, etapa:et.n, grupo:o.g.titulo||et.titulo, rot:it.rot };
-    if(it.t==='cad'){ var st=levCadEstado(it, x); ident.push(Object.assign(base, { valor:String(x.v||''), pcm:levPcmVal(it), estado:st, un:it.un||'' })); }
+    if(it.t==='cad'){ var st=levCadEstado(it, x); ident.push(Object.assign(base, { valor:String(x.v||''), pcm:levPcmVal(it), estado:st, un:it.un||'', fora_da_lista:levFl(x, 'fora'), digitado_sem_conexao:levFl(x, 'sl') })); }
     else if(it.t==='chk') chk.push(Object.assign(base, { res:x.r||'', coment:x.c||'', nt_motivo:x.nt||'', nt_detalhe:x.ntd||'', fotos:levFotoN(it.id) }));
     else if(it.t==='med'||it.t==='num'){ var a=levAlerta(it); med.push(Object.assign(base, { un:it.un||'', valores:x.ntOn?{}:(x.v||{}), placa:it.placa?String(rv(it.placa)||''):'', alerta:(a&&!a.ok)?a.txt:'', nt_motivo:x.nt||'', nt_detalhe:x.ntd||'' })); }
     else if(it.t==='ref') ref.push(Object.assign(base, { valor:x.na?'':String(x.v||''), nao_se_aplica:!!x.na }));
@@ -2570,6 +2989,7 @@ function levCamposJson(){
     reparos:rs.map(function(r){ return { origem:r.key, item:r.item, onde:r.origem, achado:r.achado||'', acao:r.acao, urgencia:r.urg, fotos:levFotoN(r.pk) }; }),
     parecer:{ condicao:rv('pa.cond')||'', recomendacao:rv('pa.recom')||'', observacoes:rv('pa.obs')||'' },
     correcoes_sugeridas:levCorrecoes(), cadastro_gravado:cg.nomes, horimetro_menor:cg.upd._horMenor||null,
+    conferir_no_escritorio:levConferirEscritorio(),   // V2 (#423): fora da lista / digitado sem conexão
     horas:{ inicio:state.horas.inicio, inicio_fonte:state.horas.inicio_fonte, inicio_motivo:state.horas.inicio_motivo||'',
       fim:fim, fim_fonte:state.horas.fim_fonte||'botao', fim_motivo:state.horas.fim_motivo||'', pausas:state.horas.pausas||[],
       liquido_min:Math.round(levMinMaq(fim)), chegada_cliente:(_pres&&_pres.inicio)||'', chegada_fonte:(_pres&&_pres.fonte)||'',
@@ -3894,11 +4314,16 @@ function lvDocLevantamentoCorpo(fotos){
   cj.identificacao.forEach(function(x){
     var estado = x.estado === 'corrigido' ? { txt:'corrigido · antes: ' + x.pcm, cor:LV_COR.at } : (x.estado === 'confere' ? { txt:'confere com o PCM', cor:LV_COR.ok }
       : (x.estado === 'semInfo' ? { txt:'sem informação', cor:LV_COR.suave } : (x.estado === 'preenchido' ? { txt:'preenchido no levantamento', cor:LV_COR.texto } : { txt:'—', cor:LV_COR.suave })));
+    if(x.digitado_sem_conexao) estado = { txt:'digitado sem conexão · o escritório confere', cor:LV_COR.at };        // V2 (#423)
+    else if(x.fora_da_lista) estado = { txt:'fora da lista · o escritório identifica', cor:LV_COR.at };
     var v = x.valor; if(x.id === 'id.tipo') v = levTipoRot(v) || v;
     var o = levAcharItem(x.id); if(o && o.it.modo === 'op' && x.id !== 'id.tipo'){ (o.it.op || []).forEach(function(p){ if(p[0] === x.valor) v = p[1]; }); }
     linhasId.push([ x.rot, { txt:(v ? v + (x.un ? ' ' + lvUn(x.un) : '') : '—'), bold:!!v }, estado ]);
   });
   L.tabela([{t:'Dado'},{t:'Valor'},{t:'Situação'}], [62,58,60], linhasId);
+  if((cj.conferir_no_escritorio || []).length){   // V2 (#423)
+    L.destaque('Para o escritório conferir', cj.conferir_no_escritorio.map(function(c){ return c.campo + ': "' + c.valor + '" — ' + c.motivo; }).join('\n'), LV_COR.ambar);
+  }
   if(cj.correcoes_sugeridas.length){
     L.destaque('Correções para o escritório aprovar', cj.correcoes_sugeridas.map(function(c){ return c.campo + ': PCM "' + c.pcm + '" → levantamento "' + c.novo + '"'; }).join('\n'), LV_COR.ambar);
   }
