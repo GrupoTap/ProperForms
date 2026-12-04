@@ -433,6 +433,7 @@ form03.html — 13/07/2026 — Peritagem Mecânica STANDALONE (separado do perit
   .item{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}
   .item:first-child{border-top:0;padding-top:0;margin-top:0}
   .item-label{font-size:14px;margin-bottom:2px}
+  .item-nota .item-label{font-size:13px;color:var(--muted,#8a94a6);font-style:italic}
   .pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
   .pills button{flex:1;min-width:56px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px;font-size:13px;font-family:inherit;cursor:pointer}
   .pills button.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -717,7 +718,8 @@ async function gasPostJson(payload, tentativas){
 }
 
 // ══ ESQUEMA — Peritagem Mecânica (Form 03) ═══════════════════════════════════
-// c: sn | snnt | escala | med | texto | escolha | foto ; unit p/ med ; opts p/ escolha ; gw restringe ao gateway
+// c: sn | snnt | escala | med | texto | escolha | foto | nota ; unit p/ med ; opts p/ escolha ; gw restringe ao gateway
+// rotores:true = medido na Ficha de Rotores (etapa SEGUINTE do fluxo) — some quando a unidade é Parafuso (ProperCare-backlog#434)
 const SCHEMAS = {
   '03': {
     tipoForm:'form03', titulo:'Form 03 — Peritagem Mecânica',
@@ -735,8 +737,9 @@ const SCHEMAS = {
       { id:'B1', t:'B1 — Unidade compressora', itens:[
         {k:'rotores_desg',label:'Rotores macho/fêmea sem desgaste/riscos',c:'sn',gw:'Parafuso'},
         {k:'folga_rotores',label:'Folga entre rotores dentro do especificado',c:'sn',gw:'Parafuso'},
-        {k:'folga_axial',label:'Folga axial medida',c:'med',unit:'mm',gw:'Parafuso'},
-        {k:'folga_radial',label:'Folga radial medida',c:'med',unit:'mm',gw:'Parafuso'},
+        {k:'folga_axial',label:'Folga axial medida',c:'med',unit:'mm',gw:'Parafuso',rotores:true},
+        {k:'folga_radial',label:'Folga radial medida',c:'med',unit:'mm',gw:'Parafuso',rotores:true},
+        {k:'nota_rot_b1',label:'Folgas axial e radial dos rotores: medidas na Ficha de Rotores (próxima etapa).',c:'nota',gw:'Parafuso'},
         {k:'batimento',label:'Batimento do eixo',c:'med',unit:'mm',gw:'Parafuso'},
         {k:'revestimento',label:'Revestimento/tratamento dos rotores íntegro',c:'sn',gw:'Parafuso'},
         {k:'contato_rotores',label:'Contato/toque entre rotores (marcas)',c:'sn',gw:'Parafuso'},
@@ -748,8 +751,9 @@ const SCHEMAS = {
         {k:'foto_b1',label:'Foto — unidade compressora (rotores/cilindro/pistão)',c:'foto'} ]},
       { id:'B2', t:'B2 — Rolamentos e mancais', itens:[
         {k:'rol_ruido',label:'Rolamentos sem ruído/aspereza ao girar',c:'sn'},
-        {k:'folga_ax_conj',label:'Folga axial do conjunto',c:'med',unit:'mm'},
-        {k:'folga_rad_conj',label:'Folga radial do conjunto',c:'med',unit:'mm'},
+        {k:'folga_ax_conj',label:'Folga axial do conjunto',c:'med',unit:'mm',rotores:true},
+        {k:'folga_rad_conj',label:'Folga radial do conjunto',c:'med',unit:'mm',rotores:true},
+        {k:'nota_rot_b2',label:'Folgas axial e radial dos rotores: medidas na Ficha de Rotores (próxima etapa).',c:'nota',gw:'Parafuso'},
         {k:'superaq',label:'Sinais de superaquecimento (coloração)',c:'sn'},
         {k:'gaiola',label:'Gaiola/esferas/pista sem marcas (brinelling, spalling)',c:'sn'},
         {k:'lubrif',label:'Lubrificação adequada nos mancais',c:'sn'},
@@ -868,14 +872,26 @@ function renderItem(it){
     state.fotos[it.k]=state.fotos[it.k]||[];
     ctrl = `<button class="btn-foto no-print" onclick="pickPhoto('${it.k}')">📷 Câmera</button> <button class="btn-foto no-print" onclick="pickPhotoGal('${it.k}')">🖼 Galeria</button><div class="thumbs" id="thumbs-${it.k}"></div>`;   // FOTO_SALVAR_V1
   }
-  return `<div class="item" data-gw="${it.gw?esc(it.gw):''}"><div class="item-label">${it.label}</div>${ctrl}</div>`;
+  if (it.c==='nota') return `<div class="item item-nota" data-gw="${it.gw?esc(it.gw):''}" data-rot=""><div class="item-label">ℹ️ ${it.label}</div></div>`;   // #434
+  return `<div class="item" data-gw="${it.gw?esc(it.gw):''}" data-rot="${it.rotores?'1':''}"><div class="item-label">${it.label}</div>${ctrl}</div>`;
 }
 function setItem(k,v,btn){ state.itens[k]=v; if(btn){ const p=btn.parentElement; p.querySelectorAll('button').forEach(b=>b.classList.remove('on')); btn.classList.add('on'); } scheduleSave(); }
 function setGw(v,btn){ _gwVal=v; state.gateway=v; const p=btn.parentElement; p.querySelectorAll('button').forEach(b=>b.classList.remove('on')); btn.classList.add('on'); applyGwVisibility(); scheduleSave(); }
 function setPar(k,v,btn){ state.parecer[k]=v; const p=btn.parentElement; p.querySelectorAll('button').forEach(b=>b.classList.remove('on')); btn.classList.add('on'); scheduleSave(); }
+// #434 — A PENEIRA ÚNICA (tela, envio e PDF): fora do gateway escolhido, ou medido
+// na Ficha de Rotores (`rotores:true`) quando a unidade é Parafuso — a ficha vem
+// DEPOIS da peritagem no fluxo, então aqui a resposta ainda não existe.
+const ROT_GW = 'Parafuso';
+function _itemFora(it){
+  if (!it) return false;
+  if (it.gw && it.gw !== _gwVal) return true;
+  if (it.rotores && _gwVal === ROT_GW) return true;
+  return false;
+}
 function applyGwVisibility(){
   document.querySelectorAll('.item[data-gw]').forEach(el=>{
-    const gw=el.getAttribute('data-gw'); el.style.display = (!gw || gw===_gwVal) ? '' : 'none';
+    const gw=el.getAttribute('data-gw'), rot=el.getAttribute('data-rot')==='1';
+    el.style.display = _itemFora({gw:gw, rotores:rot}) ? 'none' : '';
   });
 }
 // ══ 19/08 (H3) — O ENVIO PRECISA USAR A MESMA PENEIRA DA TELA E DO PDF ═══════
@@ -890,7 +906,7 @@ function _itemEscondido(k){
   for (var i=0;i<SC.secoes.length;i++){
     var its=SC.secoes[i].itens||[];
     for (var j=0;j<its.length;j++){
-      if (its[j].k===k) return !!(its[j].gw && its[j].gw !== _gwVal);
+      if (its[j].k===k) return _itemFora(its[j]);   // #434: mesma peneira da tela
     }
   }
   return false;
@@ -1507,7 +1523,7 @@ function buildPdfLayout(){
       // (_gwVal===''), `it.gw && _gwVal && ...` era falso e o PDF imprimia os
       // itens de TODOS os tipos juntos (Parafuso E Pistao), preenchidos com "—",
       // enquanto applyGwVisibility escondia todos eles na tela. Mesmo criterio agora.
-      if (it.gw && it.gw !== _gwVal) return false;
+      if (_itemFora(it)) return false;   // #434
       // 13/08 (G10b): item nao respondido nao vira linha de travessao. Um laudo
       // com 45 itens e 12 respondidos gerava 33 linhas de "—".
       if (it.c === 'foto') return ((state.fotos[it.k]||[]).length > 0);
@@ -2689,7 +2705,7 @@ function lvDocPeritagem(){
   for (var s = 0; s < SC.secoes.length; s++){
     var sec = SC.secoes[s];
     var itens = sec.itens.filter(function(it){
-      if (it.gw && it.gw !== _gwVal) return false;                       // G10a
+      if (_itemFora(it)) return false;                                   // G10a + #434
       if (it.c === 'foto') return ((state.fotos[it.k] || []).length > 0);
       var v = state.itens[it.k];
       return !(v == null || v === '');                                   // G10b
