@@ -6445,5 +6445,293 @@ try{
 </script>
 
 <!-- ████ FIM BLOCOS PADRAO UX ████ -->
+<!-- ████ FILAUI_V1 · 📤 A FILA DE ENVIO DIZ O QUE ESTÁ FAZENDO · ProperCare-backlog#428 ████ -->
+<style>
+#psFilaMsg{margin-top:10px;padding:8px 10px;border-radius:8px;font-size:13px;line-height:1.35;background:rgba(148,163,184,.16);border-left:4px solid #64748b}
+#psFilaMsg[hidden]{display:none}
+#psFilaMsg.ok{border-left-color:#16a34a}
+#psFilaMsg.warn{border-left-color:#d97706}
+#psFilaMsg.vai{border-left-color:#3b82f6}
+.ps-job.filaui-voo .meta{color:#3b82f6;font-weight:600}
+.ps-job.filaui-caixa .meta{color:#16a34a;font-weight:600}
+.ps-job .act button[disabled]{opacity:.6;cursor:default}
+</style>
+<script>
+/* FILAUI_V1 — 05/12/2026. BLOCO IDÊNTICO nos 11 formulários com a fila do aparelho (properSafe), antes do </body>
+   (fonte: entregas/428/filaui_bloco.html do backlog, posto por montar.py). Zero GAS, zero SQL.
+   O caso (#428): no painel "📤 Fila de envio", "↻ Tentar enviar agora" e "↻ Reenviar" não mostravam nada. O PS.pump() volta na
+   hora quando já há um envio em curso (neste formulário, no PCF ou no service worker: a trava 'proper-forms-outbox'), quando o
+   aparelho está sem rede, ou quando o item está esperando a próxima tentativa (o "agora" não zerava a espera). E a lista não se
+   redesenhava: o item em voo aparecia como "⏳ pendente · tentativas 0/6" até fechar e abrir o painel — o 0/6 do print é ISSO
+   (as tentativas só contam quando o servidor responde, e o PDF pode levar até 2 min).
+   Agora:
+     · "Tentar enviar agora" zera a espera de quem está pendente (não mexe nas tentativas nem em quem está em voo), espera a trava
+       (até 20 s), acompanha o envio e DIZ o resultado: ✅ N enviado(s) · 📵 sem internet · ⏳ outro envio em andamento · ⚠ o motivo.
+     · "↻ Reenviar" trava o botão ("⏳ Enviando…") e diz o resultado do mesmo jeito.
+     · o painel aberto se redesenha a cada mudança da fila (e a cada 2 s, porque o PCF e o SW não avisam esta página): o item em voo
+       diz "⏳ Enviando agora…", o que espera diz em quantos segundos tenta de novo, e o que já está na caixa do banco (FCX) diz
+       "📥 Recebido pelo servidor — registrando", sem "Reenviar" (reenviar mandaria os dados de novo).
+   ⚠ Nada aqui muda a fila: só lê, zera a espera (nextRetryAt) e chama as funções do PS. O banco 'properSafe' só é aberto aqui
+     DEPOIS do PS.open (nunca cria nem atualiza). Falha de qualquer parte cai no painel de antes. */
+(function () {
+  'use strict';
+  try { if (window.FILAUI) return; } catch (e) { return; }
+  if (!window.PS || typeof PS.pump !== 'function' || typeof PS.listJobs !== 'function') return;
+  var F = window.FILAUI = { versao: 'FILAUI_V1', LIMITE_MS: 60000, TRAVA_MS: 20000, PASSO_MS: 1200, OLHAR_MS: 2000, log: [] };
+  var TRAVA = 'proper-forms-outbox';
+  var reenv = {}, fora = {};
+  F._reenv = reenv;
+  function nota() { try { F.log.push(new Date().toISOString().slice(11, 19) + ' ' + [].slice.call(arguments).join(' ')); if (F.log.length > 60) F.log.shift(); } catch (e) {} }
+  function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function online() { try { return navigator.onLine !== false; } catch (e) { return true; } }
+  function emVoo(j) { return !!(j && j.status === 'pending' && j.lease_ate && j.lease_ate > Date.now()); }
+  function naCaixa(j) { try { return !!(window.FCX && typeof FCX.naCaixa === 'function' && FCX.naCaixa(j)); } catch (e) { return false; } }
+  function mapa(lista) { var m = {}; (lista || []).forEach(function (j) { if (j && j.jobId != null) m[j.jobId] = j; }); return m; }
+  var NOME = { saveFormulario: 'dados', salvarFotoForm: 'foto', salvarPdfDrive: 'PDF' };
+
+  // ── a fila como está no aparelho (o banco do PS; sem IndexedDB, a cópia do PS) ─────────────────────────────────────────
+  var _db = null;
+  function abrirDb() {
+    if (_db) return Promise.resolve(_db);
+    try { if (!PS.ready || !PS.ready() || !window.indexedDB) return Promise.resolve(null); } catch (e) { return Promise.resolve(null); }
+    return new Promise(function (res) {
+      try {
+        var rq = indexedDB.open('properSafe');
+        rq.onupgradeneeded = function (e) { try { e.target.transaction.abort(); } catch (x) {} };   // quem cria o banco é o PS
+        rq.onsuccess = function (e) {
+          var d = e.target.result;
+          if (!d.objectStoreNames.contains('outbox')) { try { d.close(); } catch (x) {} return res(null); }
+          d.onversionchange = function () { try { d.close(); } catch (x) {} _db = null; };
+          _db = d; res(d);
+        };
+        rq.onerror = function () { res(null); }; rq.onblocked = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+  }
+  function req(r) { return new Promise(function (res, rej) { r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
+  async function cru() {
+    var d = await abrirDb();
+    if (d) { try { return (await req(d.transaction('outbox', 'readonly').objectStore('outbox').getAll())) || []; } catch (e) { _db = null; nota('ler', e && e.message); } }
+    try { return (await PS.listJobs()) || []; } catch (e) { return []; }
+  }
+  // "agora" é agora: zera a espera da próxima tentativa (backoff) de quem está pendente — tentativas e lease ficam como estão
+  async function acordar() {
+    var d = await abrirDb(); if (!d) return 0;
+    var n = 0, t = Date.now();
+    try {
+      await new Promise(function (res, rej) {
+        var tx = d.transaction('outbox', 'readwrite'), c0 = tx.objectStore('outbox').openCursor();
+        c0.onsuccess = function () {
+          var c = c0.result; if (!c) return;
+          var j = c.value;
+          if (j && j.status === 'pending' && j.nextRetryAt && j.nextRetryAt > t) { j.nextRetryAt = 0; c.update(j); n++; }
+          c['continue']();
+        };
+        tx.oncomplete = function () { res(); }; tx.onerror = function () { rej(tx.error); }; tx.onabort = function () { rej(tx.error); };
+      });
+    } catch (e) { nota('acordar', e && e.message); }
+    if (n) nota('acordou', n);
+    return n;
+  }
+  async function travada() {
+    try { if (navigator.locks && navigator.locks.query) { var q = await navigator.locks.query(); return (q.held || []).some(function (l) { return l.name === TRAVA; }); } } catch (e) {}
+    return false;
+  }
+
+  // ── a frase do resultado (no painel; com o painel fechado, no toast) ─────────────────────────────────────────────────────
+  function caixaMsg() {
+    var box = document.getElementById('psJobs'); if (!box || !box.parentNode) return null;
+    var el = document.getElementById('psFilaMsg');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'psFilaMsg'; el.hidden = true;
+      el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+      box.parentNode.insertBefore(el, box.nextSibling);
+    }
+    return el;
+  }
+  function msg(txt, cls) {
+    var el = caixaMsg(); F.ultima = txt || '';
+    if (el) { el.textContent = txt || ''; el.className = cls || ''; el.hidden = !txt; }
+    var ov = document.getElementById('psOverlay');
+    if (txt && cls && cls !== 'vai' && !(ov && ov.classList.contains('open'))) { try { if (typeof toast === 'function') toast(txt); } catch (e) {} }
+  }
+  F.msg = msg;
+
+  // ── acompanhar até cada item ter sido TENTADO (ou o limite) ─────────────────────────────────────────────────────────────
+  async function seguir(ids, antes) {
+    var t0 = Date.now(), chamadas = 0, rodando = false, travaDesde = 0, m = {};
+    function chamar() {
+      if (rodando) return; rodando = true; chamadas++;
+      Promise.resolve().then(function () { return PS.pump(); }).catch(function (e) { nota('pump', e && e.message); })
+        .then(function () { rodando = false; });
+    }
+    while (true) {
+      var lista = await cru(), agora = Date.now(); m = mapa(lista);
+      var abertos = ids.filter(function (id) { var n = m[id], a = antes[id] || {}; return n && n.status === 'pending' && (n.tries || 0) === (a.tries || 0); });
+      if (!abertos.length) return { motivo: 'fim', m: m };
+      if (!online()) return { motivo: 'offline', m: m };
+      var voo = lista.some(emVoo), trava = await travada();
+      if (trava && !voo && !rodando) { if (!travaDesde) travaDesde = agora; } else travaDesde = 0;
+      if (travaDesde && agora - travaDesde > F.TRAVA_MS) return { motivo: 'trava', m: m };
+      if (agora - t0 > F.LIMITE_MS) return { motivo: (voo || rodando) ? 'voo' : (trava ? 'trava' : 'parado'), m: m, voo: lista.filter(emVoo)[0] };
+      if (!abertos.some(function (id) { return !(m[id].nextRetryAt > agora); })) return { motivo: 'espera', m: m };
+      if (!voo && !trava && !rodando) {
+        if (chamadas >= 4) return { motivo: 'parado', m: m };
+        chamar();
+      }
+      repintar();
+      await dormir(F.PASSO_MS);
+    }
+  }
+  function resumir(ids, antes, r) {
+    var m = r.m || {}, env = 0, falhas = [], mortos = 0, prox = 0;
+    ids.forEach(function (id) {
+      if (fora[id]) return;
+      var n = m[id], a = antes[id] || {};
+      if (!n || n.status === 'done') { env++; return; }
+      if ((n.tries || 0) > (a.tries || 0) || (n.status === 'dead' && a.status !== 'dead')) {
+        falhas.push(n);
+        if (n.status === 'dead') mortos++; else if (n.nextRetryAt) prox = Math.max(prox, n.nextRetryAt);
+      }
+    });
+    var ok = env === 1 ? '✅ 1 enviado.' : ('✅ ' + env + ' enviados.'), pre = env ? ok + ' ' : '';
+    if (falhas.length) {
+      var mot = String(falhas[0].lastError || 'falha de envio').slice(0, 140);
+      return msg(pre + '⚠ Não foi: ' + mot + (mortos ? ' — toque em ↻ Reenviar no item.'
+        : (' — tenta de novo sozinho' + (prox ? ' em ' + Math.max(1, Math.round((prox - Date.now()) / 1000)) + ' s' : '') + '.')), 'warn');
+    }
+    if (r.motivo === 'fim') return msg(env ? ok : '✅ Nada pendente — tudo confirmado.', 'ok');
+    if (r.motivo === 'offline') return msg(pre + '📵 Sem internet — o que falta fica guardado e vai sozinho quando a conexão voltar.', 'warn');
+    if (r.motivo === 'voo') return msg(pre + '⏳ Ainda enviando' + (r.voo && NOME[r.voo.kind] ? ' (' + NOME[r.voo.kind] + ')' : '') + ' — continua sozinho; pode fechar.', 'vai');
+    if (r.motivo === 'trava') {
+      setTimeout(function () { try { PS.pump(); } catch (e) {} }, 10000);
+      return msg(pre + '⏳ Outro envio está em andamento neste aparelho — tento de novo em instantes.', 'vai');
+    }
+    if (r.motivo === 'espera') return msg(pre + '⏳ Na fila — nova tentativa em instantes.', 'vai');
+    return msg(pre + '⚠ O envio não começou. Toque em ↻ Reenviar no item; se continuar, feche o formulário e abra de novo.', 'warn');
+  }
+
+  // ── os dois botões ───────────────────────────────────────────────────────────────────────────────────────────────────────
+  F.agora = async function () {
+    if (F._ocupado) return; F._ocupado = true;
+    msg('⏳ Enviando…', 'vai');
+    try {
+      if (!online()) return msg('📵 Sem internet — nada foi enviado. Fica guardado e vai sozinho quando a conexão voltar.', 'warn');
+      var lista = await cru();
+      var pend = lista.filter(function (j) { return j && j.status === 'pending'; });
+      if (!pend.length) {
+        var mortos = lista.filter(function (j) { return j && j.status === 'dead'; }).length;
+        if (mortos) return msg('⚠ ' + mortos + (mortos === 1 ? ' envio travado' : ' envios travados') + ' — toque em ↻ Reenviar no item.', 'warn');
+        if (lista.some(naCaixa)) return msg('📥 Já chegou ao servidor — o sistema está registrando.', 'ok');
+        return msg('✅ Nada pendente — tudo confirmado.', 'ok');
+      }
+      await acordar();
+      var antes = mapa(await cru()), ids = pend.map(function (j) { return j.jobId; });
+      resumir(ids, antes, await seguir(ids, antes));
+    } catch (e) {
+      nota('agora', e && e.message); msg('⚠ Não consegui acompanhar o envio. Feche esta tela e abra de novo.', 'warn');
+    } finally { F._ocupado = false; repintar(); }
+  };
+  F.reenviar = async function (id) {
+    id = Number(id); if (reenv[id]) return; reenv[id] = 1;
+    msg('⏳ Enviando…', 'vai'); repintar();
+    try {
+      var j = mapa(await cru())[id];
+      if (!j) return msg('Este envio já saiu da fila.', 'ok');
+      if (naCaixa(j)) return msg('📥 Já chegou ao servidor — o sistema está registrando. Não precisa reenviar.', 'ok');
+      await PS.retryJob(id);
+      if (!online()) return msg('📵 Sem internet — vai sozinho quando a conexão voltar.', 'warn');
+      var antes = mapa(await cru());
+      resumir([id], antes, await seguir([id], antes));
+    } catch (e) {
+      nota('reenviar', e && e.message); msg('⚠ Não consegui reenviar. Feche esta tela e abra de novo.', 'warn');
+    } finally { delete reenv[id]; repintar(); }
+  };
+
+  // ── o painel: redesenha e diz o estado de cada item ─────────────────────────────────────────────────────────────────────
+  function aberto() { var ov = document.getElementById('psOverlay'); return !!(ov && ov.classList.contains('open')); }
+  function armado() { return !!document.querySelector('#psJobs [data-armado="1"]'); }   // "Descartar? toque de novo" não se perde
+  async function decorar() {
+    var box = document.getElementById('psJobs'); if (!box) return;
+    var m = mapa(await cru()), agora = Date.now();
+    caixaMsg();
+    [].forEach.call(box.querySelectorAll('.ps-job'), function (el) {
+      var bR = null, bD = null, id = null;
+      [].forEach.call(el.querySelectorAll('button'), function (b) {
+        var oc = b.getAttribute('onclick') || '', k = /psRetry\((\d+)\)/.exec(oc);
+        if (k) { bR = b; id = Number(k[1]); } else if (/psDrop\(/.test(oc)) bD = b;
+      });
+      if (!bR) return;
+      bR.onclick = function () { F.reenviar(id); return false; };
+      var j = m[id], meta = el.querySelector('.meta'), err = el.querySelector('.err');
+      function poe(t) {
+        if (!meta) return;
+        var s = meta.textContent || '', k2 = s.replace(/^(⏳ pendente|⚠ travado \(revisar\))/, t);
+        meta.textContent = (k2 === s) ? (t + ' · ' + s) : k2;
+      }
+      if (reenv[id] || (j && emVoo(j))) {
+        el.classList.add('filaui-voo'); bR.disabled = true; if (bD) bD.disabled = true;
+        bR.textContent = '⏳ Enviando…';
+        poe(reenv[id] && !(j && emVoo(j)) ? '⏳ Enviando…' : ('⏳ Enviando agora' + (j && j.lease_por && j.lease_por !== 'forms' ? ' (pelo app de campo)' : '') + '…'));
+      } else if (j && naCaixa(j)) {
+        el.classList.add('filaui-caixa'); bR.style.display = 'none'; if (err) err.style.display = 'none';
+        poe('📥 Recebido pelo servidor — registrando');
+      } else if (j && j.status === 'pending' && j.nextRetryAt > agora) {
+        if (meta) meta.textContent += ' · nova tentativa em ' + Math.max(1, Math.round((j.nextRetryAt - agora) / 1000)) + ' s';
+      }
+    });
+  }
+  var _rep = { vai: false, deNovo: false };
+  async function repintar() {
+    if (!aberto() || armado() || typeof F._abrir !== 'function') return;
+    if (_rep.vai) { _rep.deNovo = true; return; }
+    _rep.vai = true;
+    try {
+      var fechou = F._fechouEm;
+      await F._abrir();
+      if (F._fechouEm !== fechou) { var ov = document.getElementById('psOverlay'); if (ov) ov.classList.remove('open'); return; }
+      await decorar();
+      if (F.ultima) { var el = caixaMsg(); if (el && el.hidden) { el.textContent = F.ultima; el.hidden = false; } }
+    } catch (e) { nota('repintar', e && e.message); }
+    finally { _rep.vai = false; if (_rep.deNovo) { _rep.deNovo = false; setTimeout(repintar, 60); } }
+  }
+  F.repintar = repintar;
+
+  function instalar() {
+    if (F.instalado) return;
+    var ab = window.psAbrirPainel, fe = window.psFecharPainel;
+    if (typeof ab !== 'function') return;
+    F._abrir = function () { return ab.apply(window, arguments); };
+    // ⚠ SOBRESCREVE psAbrirPainel (a lista de sempre + o estado de cada item: em voo, na caixa, esperando)
+    window.psAbrirPainel = async function () { var r = await ab.apply(this, arguments); try { await decorar(); } catch (e) { nota('decorar', e && e.message); } return r; };
+    if (typeof fe === 'function') {
+      // ⚠ SOBRESCREVE psFecharPainel (anota o fechar: uma repintura em curso não reabre o painel)
+      window.psFecharPainel = function () { F._fechouEm = Date.now(); if (!F._ocupado) msg(''); return fe.apply(this, arguments); };
+    }
+    if (typeof window.psRetry === 'function') {
+      // ⚠ SOBRESCREVE psRetry (o Reenviar com progresso e resultado)
+      window.psRetry = function (id) { return F.reenviar(id); };
+    }
+    if (typeof PS.dropJob === 'function') {
+      var dj = PS.dropJob;
+      // ⚠ SOBRESCREVE PS.dropJob (o descartado não conta como "enviado" no resultado)
+      PS.dropJob = function (id) { fora[id] = 1; return dj.apply(PS, arguments); };
+    }
+    var ov = document.getElementById('psOverlay');
+    if (ov) [].forEach.call(ov.querySelectorAll('button'), function (b) {
+      if (!/PS\.pump\(\)/.test(b.getAttribute('onclick') || '')) return;
+      b.setAttribute('data-filaui', 'agora');
+      b.onclick = function () { return (typeof _comLoadingBtn_ === 'function') ? _comLoadingBtn_(b, F.agora, '⏳ Enviando…') : F.agora(); };
+    });
+    try { PS.onChange(function () { clearTimeout(F._tmC); F._tmC = setTimeout(repintar, 300); }); } catch (e) {}
+    setInterval(function () {
+      try { if (aberto() && !F._ocupado && document.visibilityState !== 'hidden') repintar(); } catch (e) {}
+    }, F.OLHAR_MS);
+    F.instalado = true;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', instalar); else instalar();
+})();
+</script>
+<!-- ████ FIM FILAUI_V1 ████ -->
 </body>
 </html>
