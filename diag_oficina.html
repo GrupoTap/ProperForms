@@ -1404,11 +1404,12 @@ window.PS = (function(){
     return new Blob([u8], { type: mime });
   }
   function bytesDe(b64) { var n = b64.length, p = (b64.slice(-2) === '==') ? 2 : (b64.slice(-1) === '=' ? 1 : 0); return Math.floor(n * 3 / 4) - p; }
-  async function subir(path, b64, mime, tok) {
+  // (auditoria 2, nº 4) o PDF vai para o bucket DELE (coleta-pdf, 20 MB, só PDF); a foto, para o coleta-midia (5 MB) — o banco diz qual
+  async function subir(path, b64, mime, tok, bucket) {
     var r, txt = '', d = null;
     try {
       var ctl = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(180000) : undefined;
-      r = await fetch(SUPA + '/storage/v1/object/' + BUCKET + '/' + path, { method: 'POST', signal: ctl,
+      r = await fetch(SUPA + '/storage/v1/object/' + (/^coleta-(midia|pdf)$/.test(String(bucket || '')) ? bucket : BUCKET) + '/' + path, { method: 'POST', signal: ctl,
         headers: { 'apikey': ANON, 'Authorization': 'Bearer ' + tok, 'Content-Type': mime, 'x-upsert': 'false' }, body: blobDe(b64, mime) });
       txt = await r.text();
     } catch (e) { return { rede: true, erro: 'o arquivo não subiu (' + msg(e) + ')' }; }
@@ -1470,7 +1471,7 @@ window.PS = (function(){
     var d = rv.d || {};
     if (d.ok !== true) { if (d.motivo === 'desligado') desligar('chave desligada no banco'); return { fora: 'reserva: ' + (d.motivo || '?') }; }
     if (d.ja) return { ok: true, uid: uid };
-    var up = await subir(String(d.path), job.body.base64, a.mime, tok);
+    var up = await subir(String(d.path), job.body.base64, a.mime, tok, d.bucket);
     if (up.rede) return { retry: up.erro, rede: true };
     if (!up.ok) {
       if (up.rls && !job.fcx_re) { job.fcx_re = 1; return { retry: up.erro }; }   // a reserva pode ter vencido no meio: tenta UMA vez de novo
@@ -1549,7 +1550,7 @@ window.PS = (function(){
   async function esperarDados(draftId, ms) {
     var ate = Date.now() + ms;
     while (draftId && Date.now() < ate) {
-      var js = []; try { js = await PS.jobsOf(draftId); } catch (e) { return; }
+      var js = []; try { js = await _jobsOf.call(PS, draftId); } catch (e) { return; }
       if (js.some(function (j) { return j && j.kind === 'saveFormulario'; })) return;
       await new Promise(function (r) { setTimeout(r, 200); });
     }
@@ -1557,7 +1558,7 @@ window.PS = (function(){
   // os dados passam na frente: antes de uma foto/PDF desta instância, o saveFormulario pendente dela vai para a caixa
   async function adiantarDados(draftId, tok) {
     if (!draftId) return;
-    var jobs = []; try { jobs = await PS.jobsOf(draftId); } catch (e) { return; }
+    var jobs = []; try { jobs = await _jobsOf.call(PS, draftId); } catch (e) { return; }
     var sf = jobs.filter(function (j) { return j && j.kind === 'saveFormulario' && j.status === 'pending' && j.body && !(j.nextRetryAt > Date.now()); });
     for (var i = 0; i < sf.length; i++) {
       var r = await enviarDados(sf[i], tok);
@@ -1606,6 +1607,20 @@ window.PS = (function(){
     FCX.caidas++; log('↩ caminho antigo:', job.kind, r.fora || r.retry);
     return senderForm(job);
   }
+  // (auditoria 2, nº 1–3) para QUEM LÊ a fila de fora do FCX (o REAB, o checkFinalize, o faxineiro, o varredor do levantamento, a tela
+  // final do formulário), o envio que está na caixa sem desfecho continua "pendente" — como no caminho antigo, em que o job só ficava
+  // pronto com a resposta do servidor (e a tarefa). Sem isto o REAB oferecia "Corrigir e reenviar" logo depois do Concluir e o faxineiro
+  // de outra página arquivava a instância. O FCX lê pelas funções originais. O pump do ProperSafe usa as dele (internas): não muda.
+  var _jobsOf = PS.jobsOf, _listJobs = PS.listJobs;
+  function comoPendente(js) {
+    return (js || []).map(function (j) {
+      return naCaixa(j) ? Object.assign({}, j, { status: 'pending', fcx_caixa: true, lastError: '📥 recebido pelo servidor — registrando' }) : j;
+    });
+  }
+  // ⚠ SOBRESCREVE PS.jobsOf e PS.listJobs (a visão de fora: na caixa sem desfecho = pendente)
+  PS.jobsOf = function (id) { return _jobsOf.call(PS, id).then(comoPendente); };
+  PS.listJobs = function () { return _listJobs.call(PS).then(comoPendente); };
+  FCX.jobsOf = function (id) { return _jobsOf.call(PS, id); };
   var _setSender = PS.setSender;
   // ⚠ SOBRESCREVE PS.setSender (o formulário registra o sender dele; o FCX vai na frente, com o dele de reserva)
   PS.setSender = function (fn) { senderForm = fn; return _setSender.call(PS, typeof fn === 'function' ? senderFcx : fn); };
@@ -1626,7 +1641,7 @@ window.PS = (function(){
     if (_acRodando) return; _acRodando = true;
     var mudou = false, resta = false;
     try {
-      var jobs = []; try { jobs = await PS.listJobs(); } catch (e) { jobs = []; }
+      var jobs = []; try { jobs = await _listJobs.call(PS); } catch (e) { jobs = []; }
       var vivos = jobs.filter(naCaixa);
       if (!vivos.length) return;
       resta = true;
@@ -1670,7 +1685,7 @@ window.PS = (function(){
         try { var ok = document.getElementById('okScreen'); if (ok && ok.style.display !== 'none' && typeof atualizarOkScreen === 'function') await atualizarOkScreen(); } catch (e) {}
       }
       pintar();
-      try { var jj = await PS.listJobs(); if (jj.some(naCaixa)) acompanhar(false); } catch (e) { if (resta) acompanhar(false); }
+      try { var jj = await _listJobs.call(PS); if (jj.some(naCaixa)) acompanhar(false); } catch (e) { if (resta) acompanhar(false); }
     }
   }
   FCX.acompanhar = rodarAcompanhar;
@@ -1681,7 +1696,7 @@ window.PS = (function(){
     try {
       var ok = document.getElementById('okScreen'); if (!ok || ok.style.display === 'none') return;
       var id = ''; try { id = _draftId || ''; } catch (e) { id = ''; }
-      var jobs = []; if (id) { try { jobs = await PS.jobsOf(id); } catch (e) { jobs = []; } }
+      var jobs = []; if (id) { try { jobs = await _jobsOf.call(PS, id); } catch (e) { jobs = []; } }
       var sf = jobs.filter(function (j) { return j && j.kind === 'saveFormulario' && j.result && j.result.caixa; })
                    .sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).pop();
       var el = document.getElementById('fcxLinha');
@@ -1697,6 +1712,7 @@ window.PS = (function(){
       if (sf.status === 'dead') { el.style.cssText += ';border:1px solid #b45309;background:#2a1a06;color:#fde68a'; el.textContent = '⚠ ' + (sf.lastError || 'O servidor recusou os dados.') + ' Toque em “Ver envios” para reenviar.'; }
       else if (naCaixa(sf)) {
         var tk = cracha(), outro = tk && !doCracha(sf, String(claims(tk).sub || ''));
+        try { var sub0 = document.getElementById('okSub'); if (sub0) sub0.textContent = '📥 Os dados chegaram ao servidor às ' + hhmm(cx.recebido_em) + '. A tarefa é concluída quando o sistema registrar (em instantes).'; } catch (eS) {}
         el.style.cssText += ';border:1px solid #0e7490;background:#0c2233;color:#bae6fd';
         el.textContent = '📥 Os dados chegaram ao servidor às ' + hhmm(cx.recebido_em) + ' — o sistema está registrando. Pode fechar o app.' +
           (!tk ? ' (Para ver o registro aqui, entre de novo com o PIN.)' : (outro ? ' (Foram enviados com o login de outra pessoa: o registro aparece no PCM.)' : ''));
@@ -1717,7 +1733,7 @@ window.PS = (function(){
       if (typeof oCf === 'function') window.checkFinalize = async function () {
         try {
           var id = ''; try { id = _draftId || ''; } catch (e) { id = ''; }
-          if (id) { var js = await PS.jobsOf(id); if (js.some(naCaixa)) { acompanhar(true); pintar(); return; } }
+          if (id) { var js = await _jobsOf.call(PS, id); if (js.some(naCaixa)) { acompanhar(true); pintar(); return; } }
         } catch (e) {}
         return oCf.apply(this, arguments);
       };
@@ -1725,7 +1741,7 @@ window.PS = (function(){
       // ⚠ SOBRESCREVE limparInstanciasConcluidas (auditoria 1, nº 1: o faxineiro conta o envio "na caixa" como ainda vivo — não arquiva nem apaga)
       if (typeof oLi === 'function') window.limparInstanciasConcluidas = async function () {
         var oJ = PS.jobsOf;
-        PS.jobsOf = function (id) { return oJ.call(PS, id).then(function (js) { return (js || []).map(function (j) { return naCaixa(j) ? Object.assign({}, j, { status: 'pending' }) : j; }); }); };
+        PS.jobsOf = function (id) { return _jobsOf.call(PS, id).then(comoPendente); };   // 2ª guarda (a 1ª é o calço do PS.jobsOf)
         try { return await oLi.apply(this, arguments); } finally { PS.jobsOf = oJ; }
       };
       var oOk = window.atualizarOkScreen;
@@ -1742,6 +1758,14 @@ window.PS = (function(){
     try { Promise.resolve(p).then(function () { setTimeout(function () { instalarTela(); acompanhar(true); }, 0); }); } catch (e) {}
     return p;
   };
+  // (auditoria 2, nº 8) a chave do aparelho (fcx = off) chega ao service worker também pelo formulário (o PCF grava o mesmo registro)
+  try {
+    if (localStorage.getItem(CHAVE_LS) === 'off') {
+      var rq0 = indexedDB.open('proper_pcf_idb');
+      rq0.onupgradeneeded = function (e) { try { e.target.transaction.abort(); } catch (x) {} };   // o banco do PCF não existe aqui: não cria
+      rq0.onsuccess = function (e) { var db = e.target.result; try { if (db.objectStoreNames.contains('photos')) db.transaction('photos', 'readwrite').objectStore('photos').put({ ligado: false, ts: Date.now() }, 'cfg::fcx'); } catch (x) {} setTimeout(function () { try { db.close(); } catch (x) {} }, 500); };
+    }
+  } catch (e) { nota(e, 'cfg sw'); }
   try {
     document.addEventListener('visibilitychange', function () { if (document.visibilityState !== 'hidden') acompanhar(true); });
     window.addEventListener('online', function () { acompanhar(true); });
