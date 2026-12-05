@@ -1,11 +1,16 @@
 <!DOCTYPE html>
 <!--
   ════════════════════════════════════════════════════════════════════════════
-  form_levantamento.html — 03/12/2026 — build LEVANTAMENTO_V2
+  form_levantamento.html — 05/12/2026 — build LEVANTAMENTO_V3
   LEVANTAMENTO DE CONDIÇÃO para recuperação de máquinas — ProperCare-backlog#377.
   V2 (ProperCare-backlog#423, parte 1): escolher, não digitar — fabricante da lista do PCM (banco), modelo do
   catálogo do fabricante, potência e vazão com unidade em botões, tensão, gás, controlador, óleo, setor, técnicos
   e ano por escolha. Digitar só fora da lista (pendência do escritório) ou sem conexão e sem lista guardada.
+  V3 (ProperCare-backlog#424): FOTO DE CHEGADA — o 1º passo do dia é a foto da portaria/fachada pela câmera do
+  formulário (ao vivo, sem galeria), com data, hora, OS, técnico e GPS gravados na imagem; sem ela a lista fica
+  travada. Quem tira marca quem chegou junto; cada um ganha a CHEGADA por foto (presencaRegistrar, origem 'foto'),
+  que na medição vence o GPS (SQL 175). Exceção única da visita de 03/12/2026: galeria, só administrador (PIN no
+  servidor, GAS v198), hora do arquivo (EXIF) ou digitada.
 
   O QUE É: o roteiro pré-montado (MODELO_LEVANTAMENTO) para coletar, máquina a
   máquina, tudo o que a proposta de recuperação precisa: identificação, instalação,
@@ -965,6 +970,47 @@ body.lev .lv-unr input{flex:1;min-width:0;width:auto}
 .lv-pkv{font:500 13px system-ui;color:#64748b;padding:10px 2px}
 @media (max-width:360px){ .lv-p4 button{font-size:13px} .lv-med .lv-vv{flex-wrap:wrap} }
 @media print{.lv-topo,.lv-trilho,.lv-pe,.lv-ov,#salvChip{display:none!important}}
+/* LEVANTAMENTO_V3 · foto de chegada (ProperCare-backlog#424, prévia aprovada em 05/12, entregas/424/previa/) */
+.lv-cheg{display:flex;flex-direction:column;gap:6px;border-radius:14px;padding:12px;margin-bottom:10px;background:#fff;border:2px solid #c2410c}
+.lv-cheg b{font-size:16px}.lv-cheg small{font-size:12.5px;color:#475569;line-height:1.4}
+.lv-cheg .lv-b{flex:0 0 auto;margin-top:4px}
+.lv-cheg.outra{border:1.5px solid #fcd34d;background:#fffbeb}.lv-cheg.outra b{color:#78350f;font-size:14.5px}
+.lv-cheg.ok{flex-direction:row;align-items:center;gap:10px;border:1.5px solid #86efac;background:#f0fdf4;width:100%;text-align:left;font:inherit;color:#14532d;cursor:pointer;min-height:76px}
+.lv-cheg.ok:active{background:#dcfce7}
+.lv-cheg.ok .lv-tx{flex:1;min-width:0;font-weight:800;font-size:14.5px}.lv-cheg.ok small{display:block;color:#166534;font-weight:500}
+.lv-cheg-mini{width:58px;height:58px;border-radius:9px;object-fit:cover;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:#dcfce7;font-size:24px}
+.lv-cheg.pisca{animation:lvPisca .5s 3}
+@keyframes lvPisca{50%{box-shadow:0 0 0 5px #fed7aa}}
+.lv-trava{opacity:.45;filter:grayscale(1)}
+.lv-trava-av{display:flex;align-items:center;gap:6px;font:700 12.5px system-ui;color:#475569;background:#f1f5f9;border:1px dashed #94a3b8;border-radius:10px;padding:8px 10px;margin:0 0 8px}
+.lv-cam{position:fixed;inset:0;z-index:100050;background:#0b1220;display:none;flex-direction:column}
+.lv-cam.open{display:flex}
+.lv-cam-topo{display:flex;align-items:center;gap:8px;padding:8px 10px;color:#fff;font:700 15px system-ui;min-height:52px}
+.lv-cam-x{width:44px;height:44px;border-radius:10px;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:18px}
+.lv-cam-x:active{background:rgba(255,255,255,.3)}
+.lv-cam-gps{margin-left:auto;font:700 12px system-ui;background:rgba(234,179,8,.2);color:#fde68a;border-radius:999px;padding:4px 10px}
+.lv-cam-gps.ok{background:rgba(34,197,94,.2);color:#86efac}
+.lv-cam-vista{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
+.lv-cam-vista video{width:100%;height:100%;object-fit:cover;display:block}
+.lv-cam-carimbo{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.72);color:#fff;font:700 12px/1.35 monospace;padding:6px 8px}
+.lv-cam-carimbo b{color:#fdba74}
+.lv-cam-falha{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;padding:24px;text-align:center;color:#e2e8f0;background:#0f172a}
+.lv-cam-falha b{font-size:16px}.lv-cam-falha span{font-size:13px;line-height:1.4}
+.lv-cam-falha .lv-b{flex:0 0 auto;width:100%;max-width:340px}
+.lv-cam-pe{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 18px calc(18px + env(safe-area-inset-bottom,0px));color:#cbd5e1;font:500 12.5px system-ui;text-align:center}
+.lv-cam-disparo{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#c2410c;box-shadow:0 0 0 3px #c2410c}
+.lv-cam-disparo:disabled{opacity:.35}
+.lv-cam-disparo:active{transform:scale(.94)}
+body.lv-cam-aberta{overflow:hidden}
+.lv-cheg-prev{width:100%;border-radius:12px;display:block;margin:6px 0 8px}
+.lv-cg-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+.lv-cg-chip{min-height:44px;padding:0 12px;border:1.5px solid #cbd5e1;border-radius:999px;background:#fff;font:600 13.5px system-ui;color:#0f172a}
+.lv-cg-chip.on{border-color:#15803d;background:#f0fdf4;color:#166534}
+.lv-cg-chip:active{background:#f1f5f9}
+.lv-cg-chip:disabled{opacity:1}
+.lv-cg-lb{font:800 13.5px system-ui;margin:8px 0 2px}
+.lv-aviso.er{border-color:#fca5a5;background:#fef2f2;color:#991b1b}
+.pin-mask{-webkit-text-security:disc}
 </style>
 </head>
 <body class="lev">
@@ -1591,7 +1637,7 @@ async function gcFetchJson(payload, tentativas){
 function pgpUid(){ return 'uid_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10); }
 
 // ══ ESTADO ═════════════════════════════════════════════════════════════════
-const LEV_BUILD = 'LEVANTAMENTO_V2';
+const LEV_BUILD = 'LEVANTAMENTO_V3';
 const LEV_TIPO_FORM = 'levantamento';
 let _osId = '', _tarefaId = '', _draftId = '', _maqId = '';
 let _formUid = pgpUid();   // trocado pelo do rascunho no boot: recarregar não gera uid novo
@@ -1802,14 +1848,14 @@ function levRelogio(){
   var el=document.getElementById('levRelogio'); if(!el) return;
   var partes=[];
   if(_maqId && state.horas.inicio && !_sending) partes.push(levPausado() ? '⏸ pausado' : ('na máquina '+levDur(levMinMaq())));
-  if(_pres && _pres.inicio) partes.push('no cliente desde '+levHHMM(_pres.inicio));
+  if(_pres && _pres.inicio) partes.push('no cliente desde '+levHHMM(_pres.inicio)+(_pres.fonte==='foto' ? ' 📷' : ''));
   el.style.display=partes.length ? '' : 'none';
   el.textContent='⏱ '+partes.join(' · ');
 }
 
 // ══ BOOT ═══════════════════════════════════════════════════════════════════
 function levUrl(extra){
-  var p=new URLSearchParams(location.search); p.delete('maq'); p.delete('refazer'); p.delete('nova');
+  var p=new URLSearchParams(location.search); p.delete('maq'); p.delete('refazer'); p.delete('nova'); p.delete('sem_chegada');
   Object.keys(extra||{}).forEach(function(k){ if(extra[k]!=null) p.set(k, extra[k]); });
   return location.pathname + '?' + p.toString();
 }
@@ -1852,6 +1898,7 @@ async function levCarregarParque(){
     var os=(d && d.os) || null;
     if(os) _osInfo={ id_os:os.id_os, numero_os:os.numero_os||'', cliente:os.cliente_nome||os.cliente||'', id_cliente:os.id_cliente||'' };
     if(d && d.presenca && d.presenca.inicio) _pres={ inicio:d.presenca.inicio, fonte:d.presenca.inicio_fonte||'' };
+    levChegadaAplicarPres();   // V3 (#424): com foto de chegada de hoje, o relógio conta desde ela (D1)
     var lista=((d && d.machines) || []).slice();
     if(_osInfo && (_osInfo.cliente || _osInfo.id_cliente)){
       try{
@@ -1898,7 +1945,10 @@ async function levBootLista(){
   levPintarLista();
   try{ await levVarrerFinalizados(); }catch(e){}
   var ok=await levCarregarParque();
-  if(ok) levPintarListaSeguro();
+  var okc=await levChegadaCarregar();   // V3 (#424): a chegada de outro aparelho (D2) vem pela presencaOS
+  levChegadaAplicarPres();
+  if(ok || okc) levPintarListaSeguro();
+  if(new URLSearchParams(location.search).get('sem_chegada')==='1') levChegadaPedir();
   levRelogio();
 }
 function levPintarLista(){
@@ -1906,7 +1956,10 @@ function levPintarLista(){
   document.getElementById('levTit').textContent='Levantamento · OS '+((_osInfo && _osInfo.numero_os) || _osId || '—');
   document.getElementById('levSub').textContent=((_osInfo && _osInfo.cliente) || 'cliente da OS')+' · escolha a máquina';
   var feitas=0, andam=0, subindo=0, h='';
+  var chegOk=levChegadaOk();   // V3 (#424): sem a foto de chegada de hoje, a lista fica travada (D3)
+  h+=levChegadaHtml();
   h+='<div class="lv-h2"><b>Qual máquina?</b><span>parque do cliente · '+_maquinas.length+'</span></div>';
+  if(!chegOk) h+='<div class="lv-trava-av" id="levTravaAv">🔒 A lista libera depois da foto de chegada</div><div class="lv-trava" id="levTrava">';
   if(idx._encerrado) h+='<div class="lv-aviso az">✅ Levantamento encerrado em '+esc(levData(idx._encerrado.em))+' às '+esc(levHHMM(idx._encerrado.em))+'. A tarefa foi enviada como concluída.</div>';
   if(!_maquinas.length) h+='<div class="lv-vazio"><b>Nenhuma máquina na lista</b>Sem internet ou cliente sem máquinas no PCM. Use “Máquina nova” para cadastrar aqui.</div>';
   var novas=Object.keys(idx).filter(function(k){ return k.charAt(0)!=='_' && idx[k] && idx[k].nova && !_maquinas.some(function(m){ return String(m.id)===k; }); });
@@ -1927,6 +1980,7 @@ function levPintarLista(){
       +'<div class="lv-tx">'+esc(nome)+'<small>'+esc(sub.join(' · '))+'</small></div>'+(pill || '<span class="lv-chev">›</span>')+'</button>';
   });
   h+='<button type="button" class="lv-nova" data-a="novaMaq">＋ Máquina nova (não está na lista)</button>';
+  if(!chegOk) h+='</div>';
   document.getElementById('levMain').innerHTML=h;
   var row=document.getElementById('levPeRow');
   row.innerHTML='<button type="button" class="lv-b ok big" id="btnEncerrar" data-a="encerrar"'+((feitas && !idx._encerrado && !subindo)?'':' disabled')+'>✅ Encerrar o levantamento</button>';
@@ -1989,8 +2043,387 @@ async function levVarrerFinalizados(){
     levIdxSet(mid, { estado:'feita' });
     try{ await PS.dropJobsOf(d.draftId); await PS.dropPhotos(d.draftId); await PS.dropDraft(d.draftId); }catch(e){}
   }
+  try{ var chj=await PS.jobsOf('levantamento::'+_osId+'::'+_tarefaId+'::_chegada');   // V3 (#424): a chegada confirmada sai da fila
+    if(chj.length && !chj.some(function(j){ return j.status!=='done'; })){ await PS.dropJobsOf('levantamento::'+_osId+'::'+_tarefaId+'::_chegada');
+      levChegadaCarregar().then(function(ok){ if(ok && !_maqId) levPintarListaSeguro(); }); } }catch(e){}
   try{ var enc=await PS.jobsOf('levantamento::'+_osId+'::'+_tarefaId+'::_encerrar');
     if(enc.length && !enc.some(function(j){ return j.status!=='done'; })) await PS.dropJobsOf('levantamento::'+_osId+'::'+_tarefaId+'::_encerrar'); }catch(e){}
+}
+
+// ══ FOTO DE CHEGADA (LEVANTAMENTO_V3 · ProperCare-backlog#424, prévia e D1–D4 aprovadas em 05/12) ════════════════════════
+// O 1º passo do dia: uma foto da portaria/fachada, tirada AGORA pela câmera do formulário, com o carimbo (data, hora, OS, técnico,
+// GPS) GRAVADO na imagem. Sem a foto de hoje, a lista de máquinas fica travada (D3). Quem tira marca quem chegou junto (D2): cada
+// marcado ganha a CHEGADA por foto (presencaRegistrar, origem 'foto', a hora da foto em hora_aparelho; o servidor guarda a hora em
+// que recebeu). Na medição a foto vence o GPS da mesma chegada (D1, SQL 175). Exceção ÚNICA (D4): a foto de 03/12/2026 pela
+// galeria, só administrador (PIN conferido no servidor, GAS v198), hora lida do arquivo (EXIF) ou digitada; vale uma vez.
+// Zero action nova: salvarFotoForm, presencaRegistrar e presencaOS (leitura) já existem. Tudo vai pela fila durável (PS), menos a
+// exceção, que precisa de conexão (o PIN nunca fica guardado no aparelho).
+var CHEG_EXC_DIA='2026-12-03', CHEG_EXC_ATE=Date.parse('2027-01-01T03:00:00Z'), CHEG_CEL_MAX_MS=120000;
+var _chegSrv=null, _chegSrvBusca=null, _chegCam=null, _chegFoto=null, _chegTecs={}, _chegGps=null, _chegGpsWatch=null, _chegExc=null;
+function kCheg(){ return 'lev::cheg::'+_osId; }
+function levYmd(iso){ var d=new Date(iso); if(!iso || isNaN(d.getTime())) return ''; return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function levHoje(){ return levYmd(new Date().toISOString()); }
+function levDataLonga(iso){ var d=new Date(iso); return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); }
+function levHMS(iso){ var d=new Date(iso); return levHHMM(iso)+':'+('0'+d.getSeconds()).slice(-2); }
+function levEuSou(id, nome){
+  var meuId=String(levTecId()||''), meuNome=levNorm(levTecNome());
+  return (!!meuId && String(id||'')===meuId) || (!!meuNome && levNorm(nome)===meuNome);
+}
+function levChegLocal(){ var c=levLs(kCheg()); return (c && Array.isArray(c.regs)) ? c : { regs:[] }; }
+// as chegadas por foto que o SERVIDOR tem (presencaOS): da leitura desta página ou da guardada hoje no aparelho (auditoria 1, A1:
+// o técnico marcado em outro aparelho abre a máquina, que é outra página, e sem internet)
+function levChegSrvEventos(){
+  if(_chegSrv) return _chegSrv.eventos || [];
+  var c=levChegLocal(); return (c.srv && c.srv.dia===levHoje()) ? (c.srv.eventos || []) : [];
+}
+// as chegadas por foto de HOJE nesta OS: as deste aparelho e as do servidor (de outro aparelho)
+function levChegadasHoje(){
+  var hoje=levHoje(), out=[];
+  levChegLocal().regs.forEach(function(r){ if(!r.excecao && levYmd(r.hora)===hoje) out.push({ local:true, hora:r.hora, por:r.por_nome, tecs:r.tecs||[], uid:r.uid, thumb:r.thumb||'' }); });
+  levChegSrvEventos().forEach(function(e){
+    if(String(e.origem||'')!=='foto' || String(e.tipo||'')!=='CHEGADA') return;
+    var h=e.hora_aparelho || e.hora; if(levYmd(h)!==hoje) return;
+    out.push({ local:false, hora:h, servidor:e.hora_servidor, tecs:[{ id:e.tecnico_id, n:e.tecnico_nome }], obs:e.obs||'' });
+  });
+  return out;
+}
+function levChegadaMinha(){   // a MINHA chegada por foto de hoje (a primeira), ou null
+  var minhas=levChegadasHoje().filter(function(c){ return c.tecs.some(function(t){ return levEuSou(t.id, t.n); }); });
+  minhas.sort(function(a,b){ return String(a.hora).localeCompare(String(b.hora)); });
+  if(!minhas.length) return null;
+  var m=Object.assign({}, minhas[0]);
+  var srv=levChegSrvEventos().filter(function(e){ return String(e.origem||'')==='foto' && levEuSou(e.tecnico_id, e.tecnico_nome) && levYmd(e.hora_aparelho||e.hora)===levHoje(); });
+  if(srv.length) m.servidor=srv[0].hora_servidor;
+  return m;
+}
+function levChegadaOk(){ return !!levChegadaMinha(); }
+function levChegadaAplicarPres(){   // o relógio e o campos_json contam desde a FOTO (D1)
+  var m=levChegadaMinha(); if(m) _pres={ inicio:m.hora, fonte:'foto' };
+}
+function levChegadaCarregar(){   // as chegadas do servidor desta OS (presencaOS, a leitura que já existe)
+  if(!_osId || navigator.onLine===false) return Promise.resolve(false);
+  if(_chegSrvBusca) return _chegSrvBusca;
+  _chegSrvBusca=gcFetchJson({ action:'presencaOS', os_id:_osId, tecnico_id:levTecId() }).then(function(d){
+    if(!d || d.status!=='ok' || !Array.isArray(d.eventos)) return false;
+    _chegSrv={ em:Date.now(), eventos:d.eventos.filter(function(e){ return String(e.tipo||'')==='CHEGADA'; }) };
+    var c=levChegLocal(), hoje=levHoje();
+    c.srv={ dia:hoje, eventos:_chegSrv.eventos.filter(function(e){ return String(e.origem||'')==='foto' && levYmd(e.hora_aparelho||e.hora)===hoje; })
+      .map(function(e){ return { tipo:e.tipo, origem:e.origem, tecnico_id:e.tecnico_id, tecnico_nome:e.tecnico_nome, hora:e.hora, hora_aparelho:e.hora_aparelho,
+                                 hora_servidor:e.hora_servidor, obs:String(e.obs||'').slice(0, 200) }; }) };
+    levLs(kCheg(), c);
+    return true;
+  }).catch(function(){ return false; }).then(function(ok){ _chegSrvBusca=null; return ok; });
+  return _chegSrvBusca;
+}
+function levChegadaHtml(){
+  var m=levChegadaMinha(), h='';
+  if(m){
+    var outros=(m.tecs||[]).filter(function(t){ return !levEuSou(t.id, t.n); }).map(function(t){ return t.n; });
+    var quem=m.local ? ('📷 '+(levEuSou('', m.por) ? 'tirada por você' : 'foto de '+(m.por||'—'))+(outros.length ? ' · com '+outros.join(', ') : '')) : ('📷 '+(m.obs ? m.obs.replace(/^📷\s*/,'') : 'foto de chegada'));
+    var srv=m.servidor ? ('servidor recebeu às '+levHHMM(m.servidor)) : '📤 subindo pela fila do aparelho';
+    h+='<button type="button" class="lv-cheg ok" id="levChegCard" data-a="chegVer">'+(m.thumb ? '<img class="lv-cheg-mini" src="'+attr(m.thumb)+'" alt="foto de chegada">' : '<span class="lv-cheg-mini">📷</span>')
+      +'<span class="lv-tx">✅ Chegada '+esc(levHHMM(m.hora))+'<small>'+esc(quem)+'</small><small>'+esc(srv)+'</small></span><span class="lv-chev">›</span></button>';
+    return h;
+  }
+  var deOutros=levChegadasHoje().length>0;
+  h+='<div class="lv-cheg '+(deOutros?'outra':'falta')+'" id="levChegCard"><b>'+(deOutros ? 'Você não está na chegada de hoje' : '📷 Foto de chegada de hoje')+'</b>'
+    +'<small>'+(deOutros ? 'Outro técnico já registrou a chegada sem marcar você. Tire a sua foto para começar.' : 'Primeiro passo: uma foto da portaria ou da fachada, tirada agora. Ela marca o início da OS na medição.')+'</small>'
+    +'<button type="button" class="lv-b or big" data-a="chegCamera">📷 Tirar '+(deOutros?'a minha ':'a ')+'foto de chegada</button></div>';
+  return h;
+}
+function levChegadaPedir(){
+  if(levChegadaOk()) return;
+  toast('Primeiro a foto de chegada de hoje — ela libera a lista de máquinas.');
+  var c=document.getElementById('levChegCard'); if(c){ c.scrollIntoView({ behavior:'smooth', block:'center' }); c.classList.add('pisca'); setTimeout(function(){ c.classList.remove('pisca'); }, 1600); }
+}
+
+document.addEventListener('visibilitychange', function(){   // auditoria 1, B5: o colega pode ter marcado você enquanto esta tela esperava
+  if(document.visibilityState!=='visible' || _maqId || !_osId || levChegadaOk()) return;
+  levChegadaCarregar().then(function(ok){ if(ok){ levChegadaAplicarPres(); levPintarListaSeguro(); levRelogio(); } });
+});
+
+// ── a câmera DO FORMULÁRIO (ao vivo, sem galeria) ──
+function levChegCamEl(){
+  var el=document.getElementById('chegCam'); if(el) return el;
+  el=document.createElement('div'); el.id='chegCam'; el.className='lv-cam';
+  el.innerHTML='<div class="lv-cam-topo"><button type="button" class="lv-cam-x" data-a="chegFechar" aria-label="Fechar">✕</button><b>Foto de chegada</b><span class="lv-cam-gps" id="chegGps">● GPS buscando…</span></div>'
+    +'<div class="lv-cam-vista"><video id="chegVideo" autoplay playsinline muted></video>'
+    +'<div class="lv-cam-falha" id="chegFalha" style="display:none"><b>A câmera não abriu dentro do formulário</b><span>Use a câmera do celular: só vale foto tirada AGORA (nos últimos 2 minutos). Foto antiga ou da galeria é recusada.</span>'
+    +'<button type="button" class="lv-b or big" data-a="chegCel">📷 Abrir a câmera do celular</button></div>'
+    +'<div class="lv-cam-carimbo" id="chegCarimbo"></div></div>'
+    +'<div class="lv-cam-pe"><button type="button" class="lv-cam-disparo" id="chegDisparo" data-a="chegDisparar" aria-label="Fotografar"></button><span>Toque para fotografar.<br>Só vale foto tirada agora, por esta câmera.</span></div>'
+    +'<input type="file" id="chegInput" accept="image/*" capture="environment" style="display:none">';
+  document.body.appendChild(el);
+  el.querySelector('#chegInput').onchange=function(e){ var f=e.target.files[0]; e.target.value=''; if(f) levChegCelArquivo(f); };
+  return el;
+}
+function levChegTextoCarimbo(hora, gps){
+  var os=(_osInfo && _osInfo.numero_os) || _osId || '—';
+  var g=(gps && isFinite(gps.lat)) ? ('GPS '+gps.lat.toFixed(4).replace('.',',')+' '+gps.lng.toFixed(4).replace('.',',')+' ±'+Math.round(gps.prec||0)+' m') : 'sem GPS';
+  return ['CHEGADA · '+levDataLonga(hora)+' '+levHMS(hora)+' · OS '+os, (levTecNome()||'Técnico')+' · '+g];
+}
+function levChegAtualizarCarimbo(){
+  var c=document.getElementById('chegCarimbo'); if(!c) return;
+  var l=levChegTextoCarimbo(new Date().toISOString(), _chegGps); c.innerHTML='<b>'+esc(l[0])+'</b><br>'+esc(l[1]);
+  var g=document.getElementById('chegGps'); if(g){ g.textContent=_chegGps ? ('● GPS ±'+Math.round(_chegGps.prec||0)+' m') : '● sem GPS ainda'; g.className='lv-cam-gps'+(_chegGps?' ok':''); }
+}
+function levChegGpsLigar(){
+  _chegGps=null;
+  try{
+    if(!navigator.geolocation) return;
+    _chegGpsWatch=navigator.geolocation.watchPosition(function(p){ _chegGps={ lat:p.coords.latitude, lng:p.coords.longitude, prec:p.coords.accuracy }; levChegAtualizarCarimbo(); },
+      function(){}, { enableHighAccuracy:true, maximumAge:60000, timeout:15000 });
+  }catch(e){}
+}
+function levChegGpsDesligar(){ try{ if(_chegGpsWatch!=null && navigator.geolocation) navigator.geolocation.clearWatch(_chegGpsWatch); }catch(e){} _chegGpsWatch=null; }
+async function levChegadaAbrirCamera(){
+  levFecharFolha(); levListaTecs();
+  if(_chegExc){ _chegExc=null; _chegTecs={}; }   // auditoria 2, M1
+  var el=levChegCamEl(); el.classList.add('open'); document.body.classList.add('lv-cam-aberta');
+  document.getElementById('chegFalha').style.display='none'; document.getElementById('chegDisparo').disabled=true;
+  levChegGpsLigar(); levChegAtualizarCarimbo();
+  clearInterval(levChegadaAbrirCamera._t); levChegadaAbrirCamera._t=setInterval(levChegAtualizarCarimbo, 1000);
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('sem câmera no navegador');
+    _chegCam=await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' }, width:{ ideal:1600 }, height:{ ideal:1200 } }, audio:false });
+    if(!document.getElementById('chegCam').classList.contains('open')){ _chegCam.getTracks().forEach(function(t){ t.stop(); }); _chegCam=null; return; }   // auditoria 2, B1
+    var v=document.getElementById('chegVideo'); v.srcObject=_chegCam; try{ await v.play(); }catch(eP){}
+    document.getElementById('chegDisparo').disabled=false;
+  }catch(e){
+    try{ console.warn('[levantamento] câmera do formulário não abriu:', e); }catch(_c){}
+    document.getElementById('chegFalha').style.display='';
+  }
+}
+function levChegadaFecharCamera(){
+  clearInterval(levChegadaAbrirCamera._t); levChegGpsDesligar();
+  try{ if(_chegCam) _chegCam.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} _chegCam=null;
+  var el=document.getElementById('chegCam'); if(el) el.classList.remove('open'); document.body.classList.remove('lv-cam-aberta');
+}
+// o carimbo é DESENHADO na imagem (sai junto com ela para o Drive, o PDF e o PCM)
+function levChegCarimbar(fonte, w, h, linhas, exc){
+  var cv=document.createElement('canvas'); cv.width=w; cv.height=h; var g=cv.getContext('2d');
+  g.drawImage(fonte, 0, 0, w, h);
+  var fs=Math.max(Math.round(w*0.026), Math.min(14, Math.round(w*0.04))), alt=Math.round(fs*2.9);   // ≥ 14 px nas fotos de verdade (≥ 540 px)
+  g.fillStyle='rgba(0,0,0,0.72)'; g.fillRect(0, h-alt, w, alt);
+  g.textBaseline='middle'; g.font='700 '+fs+'px monospace';
+  g.fillStyle='#fdba74'; g.fillText(linhas[0], Math.round(fs*0.6), h-alt+Math.round(alt*0.3));
+  g.fillStyle='#ffffff'; g.fillText(linhas[1], Math.round(fs*0.6), h-alt+Math.round(alt*0.72));
+  if(exc){ g.strokeStyle='#f97316'; g.lineWidth=Math.max(4, Math.round(w*0.006)); g.strokeRect(2, 2, w-4, h-4); }
+  return cv.toDataURL('image/jpeg', IMG_QUALITY);
+}
+function levChegMedida(w, h){ if(w>MAX_IMG_PX || h>MAX_IMG_PX){ var r=Math.min(MAX_IMG_PX/w, MAX_IMG_PX/h); w=Math.round(w*r); h=Math.round(h*r); } return [w, h]; }
+function levChegMiniatura(dataUrl){
+  return new Promise(function(res){ var im=new Image();
+    im.onload=function(){ var r=Math.min(1, 240/Math.max(im.width, im.height)), cv=document.createElement('canvas');
+      cv.width=Math.max(1, Math.round(im.width*r)); cv.height=Math.max(1, Math.round(im.height*r));
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL('image/jpeg', 0.7)); };
+    im.onerror=function(){ res(''); }; im.src=dataUrl; });
+}
+function levChegadaDisparar(){
+  var v=document.getElementById('chegVideo'); if(!_chegCam || !v || !v.videoWidth){ toast('A câmera ainda não está pronta.'); return; }
+  var hora=new Date().toISOString(), gps=_chegGps ? Object.assign({}, _chegGps) : null;
+  var s=levChegMedida(v.videoWidth, v.videoHeight);
+  _chegFoto={ hora:hora, gps:gps, dataUrl:levChegCarimbar(v, s[0], s[1], levChegTextoCarimbo(hora, gps)), fonte:'camera' };
+  levChegadaFecharCamera(); levChegadaConferir();
+}
+function levChegCelArquivo(f){
+  var t=Number(f.lastModified||0), agora=Date.now();
+  if(!t || agora-t > CHEG_CEL_MAX_MS || t-agora > 60000){
+    toast('Essa foto não foi tirada agora — a foto de chegada só vale tirada na hora.');
+    return;
+  }
+  var gps=_chegGps ? Object.assign({}, _chegGps) : null, hora=new Date(Math.min(t, agora)).toISOString();
+  var rb=new FileReader();
+  rb.onload=function(){
+    // auditoria 1, M2: com a hora gravada pela câmera (EXIF), ela tem de ser de agora (±3 min); sem EXIF segue, marcada "sem EXIF"
+    var ex=levExifHora(rb.result);
+    if(ex && Math.abs(Date.parse(ex)-Date.now()) > 3*60000){ toast('Essa foto não foi tirada agora — a foto de chegada só vale tirada na hora.'); return; }
+    var rd=new FileReader();
+    rd.onload=function(){ var im=new Image(); im.onload=function(){ var s=levChegMedida(im.width, im.height);
+        _chegFoto={ hora:hora, gps:gps, dataUrl:levChegCarimbar(im, s[0], s[1], levChegTextoCarimbo(hora, gps)), fonte:ex ? 'camera_celular' : 'camera_celular_sem_exif' };
+        levChegadaFecharCamera(); levChegadaConferir(); };
+      im.onerror=function(){ toast('Não consegui ler essa foto.'); }; im.src=rd.result; };
+    rd.readAsDataURL(f);
+  };
+  rb.readAsArrayBuffer(f);
+}
+function levChegChave(t){ return String((t && (t.id || t.n)) || ''); }   // auditoria 1, B7: usuário sem id não se mistura com outro
+function levChegChipsHtml(exc){
+  exc=!!exc; var me={ id:String(levTecId()||''), n:levTecNome()||'Você' };
+  var l=[me].concat(levTecsLista().filter(function(t){ return !levEuSou(t.id, t.n); }));
+  // auditoria 1, A3: na foto normal quem tira é sempre um dos que chegaram; na EXCEÇÃO quem registra (o administrador) pode não ter ido
+  return '<div class="lv-cg-chips" id="chegChips" data-exc="'+(exc?'1':'')+'">'+l.map(function(t){ var k=levChegChave(t), eu=levEuSou(t.id, t.n), fixo=eu && !exc, on=fixo || !!_chegTecs[k];
+    return '<button type="button" class="lv-cg-chip'+(on?' on':'')+'" data-a="chegTec" data-id="'+attr(k)+'" data-v="'+attr(t.n)+'"'+(fixo?' disabled':'')+'>'+(on?'✓ ':'')+esc(t.n)+(eu?' (você)':'')+'</button>'; }).join('')+'</div>';
+}
+function levChegadaConferir(){
+  if(!_chegFoto) return;
+  levFolha('<h3>Conferir e registrar a chegada</h3><img class="lv-cheg-prev" id="chegPrev" src="'+attr(_chegFoto.dataUrl)+'" alt="foto de chegada">'
+    +'<div class="lv-cg-lb">Quem chegou junto com você?</div>'+levChegChipsHtml(false)
+    +'<div class="lv-s">Cada técnico marcado começa às '+esc(levHHMM(_chegFoto.hora))+' nesta OS. Quem chegar depois tira a sua própria foto.</div>'
+    +'<div class="lv-fim"><button type="button" class="lv-b" data-a="chegCamera">↺ Tirar outra</button><button type="button" class="lv-b ok big" data-a="chegRegistrar">✅ Registrar chegada</button></div>');
+  levChegChipsRenovar();
+}
+function levChegChipsRenovar(){   // a lista de técnicos chega depois da folha: repinta só os chips (no modo em que estão)
+  levListaTecs().then(function(){ var c=document.getElementById('chegChips'); if(c) c.outerHTML=levChegChipsHtml(c.getAttribute('data-exc')==='1'); });
+}
+function levChegTecTroca(id){ if(_chegTecs[id]) delete _chegTecs[id]; else _chegTecs[id]=1; var c=document.getElementById('chegChips'); if(c) c.outerHTML=levChegChipsHtml(c.getAttribute('data-exc')==='1'); }
+function levChegTecsMarcados(exc){
+  exc=!!exc; var me={ id:String(levTecId()||''), n:levTecNome()||'' }, out=(!exc || _chegTecs[levChegChave(me)]) ? [me] : [];
+  levTecsLista().forEach(function(t){ if(_chegTecs[levChegChave(t)] && !levEuSou(t.id, t.n)) out.push({ id:t.id, n:t.n }); });
+  return out;
+}
+async function levChegadaRegistrar(btn){
+  if(!_chegFoto) return;
+  if(!_osId){ toast('Abra o levantamento pela tarefa da OS no PCF: sem a OS, nada iria ao servidor.'); return; }
+  if(btn && btn.dataset.pgpBusy==='1') return; if(btn){ btn.dataset.pgpBusy='1'; btn.disabled=true; btn.classList.add('is-busy'); }
+  try{
+    var f=_chegFoto, uid=pgpUid(), tecs=levChegTecsMarcados(false), os=_osInfo||{}, dk='levantamento::'+_osId+'::'+_tarefaId+'::_chegada';
+    var outros=tecs.slice(1).map(function(t){ return t.n; }), obs='📷 foto de chegada de '+(levTecNome()||'técnico')+(outros.length ? ' · com '+outros.join(', ') : '');
+    var fotoUid='cheg_'+uid;
+    obs+=(f.fonte!=='camera' ? ' · câmera do celular'+(f.fonte==='camera_celular_sem_exif' ? ' (sem EXIF)' : '') : '')+' · '+fotoUid;   // auditoria 1, B3 e M2
+    var nome='chegada_'+(os.numero_os||_osId)+'_'+levYmd(f.hora).replace(/-/g,'')+'_'+levHMS(f.hora).replace(/:/g,'')+'.jpg';
+    await PS.enqueue({ draftId:dk, kind:'salvarFotoForm', url:GAS_URL, label:'Foto de chegada', body:{ action:'salvarFotoForm',
+      os:os.numero_os||_osId||'SemOS', os_id:_osId, cliente:os.cliente||'SemCliente', secao:'chegada', legenda:'Foto de chegada — '+levDataLonga(f.hora)+' '+levHHMM(f.hora),
+      nomeArquivo:nome, base64:f.dataUrl.split(',')[1], mimeType:'image/jpeg', categoria:'foto_chegada', entity_type:'levantamento',
+      maquina_id:'', maquina_label:'Chegada', foto_uid:fotoUid, client_ts:Date.parse(f.hora), tecnico_nome:levTecNome() } });
+    for(var i=0;i<tecs.length;i++){
+      var t=tecs[i], b={ action:'presencaRegistrar', os_id:_osId, tipo:'CHEGADA', origem:'foto', usuario_id:t.id, usuario_nome:t.n,
+        client_uid:uid+'|'+(t.id||t.n), hora_aparelho:f.hora, obs:obs.slice(0, 260) };
+      if(f.gps){ b.lat=f.gps.lat; b.lng=f.gps.lng; b.precisao_m=f.gps.prec; }
+      await PS.enqueue({ draftId:dk, kind:'presencaRegistrar', url:GAS_URL, label:'Chegada de '+(t.n||'técnico'), body:b });
+    }
+    var thumb=''; try{ thumb=await levChegMiniatura(f.dataUrl); }catch(eT){}
+    var c=levChegLocal(); c.regs=c.regs.filter(function(r){ return levYmd(r.hora)===levHoje() || r.excecao; });
+    c.regs.push({ uid:uid, hora:f.hora, por_id:levTecId(), por_nome:levTecNome(), tecs:tecs, foto_uid:fotoUid, thumb:thumb, gps:f.gps, fonte:f.fonte });
+    levLs(kCheg(), c);
+    _chegFoto=null; _chegTecs={};
+    levChegadaAplicarPres(); levFecharFolha(); levPintarListaSeguro(); levRelogio();
+    toast('✅ Chegada registrada às '+levHHMM(f.hora)+' — enviando ao servidor.');
+    PS.pump();
+  } finally { if(btn){ delete btn.dataset.pgpBusy; btn.disabled=false; btn.classList.remove('is-busy'); } }
+}
+function levChegadaVer(){
+  var m=levChegadaMinha(); if(!m) return;
+  var reg=levChegLocal().regs.filter(function(r){ return r.uid===m.uid; })[0];
+  levFolha('<h3>Chegada '+esc(levHHMM(m.hora))+'</h3><div class="lv-s">'+esc(levDataLonga(m.hora))+(m.servidor ? ' · servidor recebeu às '+esc(levHHMM(m.servidor)) : ' · subindo pela fila do aparelho')+'</div>'
+    +(reg && reg.thumb ? '<img class="lv-cheg-prev" src="'+attr(reg.thumb)+'" alt="foto de chegada">' : '<div class="lv-aviso">A foto está nos 📎 Documentos da OS (foi tirada em outro aparelho).</div>')
+    +'<button type="button" class="lv-b" data-a="fecharFolha" style="width:100%">Fechar</button>');
+}
+
+// ── a EXCEÇÃO ÚNICA de 03/12/2026 (D4): galeria, só administrador, uma vez ──
+function levEhAdmin(){ var s=levSess(); return !!(s && (s.is_admin===true || String(s.is_admin)==='true')); }
+function levChegExcDisponivel(){ return !_maqId && levEhAdmin() && Date.now() < CHEG_EXC_ATE && !levLs('lev::exc424'); }
+// a hora gravada no arquivo (EXIF DateTimeOriginal; senão DateTime). '' = o arquivo não tem
+function levExifHora(buf){
+  try{
+    var v=new DataView(buf); if(v.getUint16(0)!==0xFFD8) return '';
+    var p=2;
+    while(p+4<v.byteLength){
+      var mk=v.getUint16(p), tam=v.getUint16(p+2);
+      if(mk===0xFFE1 && v.getUint32(p+4)===0x45786966){
+        var t=p+10, le=v.getUint16(t)===0x4949, u16=function(o){ return v.getUint16(t+o, le); }, u32=function(o){ return v.getUint32(t+o, le); };
+        var ler=function(ifd, tags){ var n=u16(ifd), achou={}; for(var i=0;i<n;i++){ var e=ifd+2+i*12, tag=u16(e); if(tags.indexOf(tag)>=0) achou[tag]={ tipo:u16(e+2), cont:u32(e+4), val:u32(e+8) }; } return achou; };
+        var txt=function(x){ if(!x || x.tipo!==2) return ''; var s=''; for(var k=0;k<Math.min(x.cont, 19);k++) s+=String.fromCharCode(v.getUint8(t+x.val+k)); return s; };
+        var i0=ler(u32(4), [0x8769, 0x0132]), dt='';
+        if(i0[0x8769]){ var ex=ler(i0[0x8769].val, [0x9003, 0x9004]); dt=txt(ex[0x9003]) || txt(ex[0x9004]); }
+        if(!dt) dt=txt(i0[0x0132]);
+        var m=/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(dt); if(!m) return '';
+        return new Date(m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+m[6]+'-03:00').toISOString();   // a câmera grava a hora LOCAL (Brasília)
+      }
+      if((mk & 0xFF00)!==0xFF00 || mk===0xFFDA) break;
+      p+=2+tam;
+    }
+  }catch(e){}
+  return '';
+}
+function levYmdSP(iso){ var d=new Date(new Date(iso).getTime()-3*3600000); return d.toISOString().slice(0, 10); }
+function levChegadaExc(){
+  if(!levChegExcDisponivel()){ toast('A exceção de 03/12 não está disponível aqui.'); return; }
+  _chegExc=_chegExc || { pin:'' };
+  var e=_chegExc, h='<h3>Foto de chegada de 03/12 — exceção única</h3>'
+    +'<div class="lv-aviso">⚠ Use a foto ORIGINAL de 03/12/2026 (Drive, Google Fotos ou e-mail). Foto do WhatsApp perde a hora. Vale <b>uma vez</b>: depois, só a câmera do formulário.</div>';
+  if(!e.foto){
+    h+='<input type="file" id="chegExcInput" accept="image/*" style="display:none">'
+      +'<div class="lv-fim"><button type="button" class="lv-b" data-a="chegExcCancelar">Cancelar</button><button type="button" class="lv-b or big" data-a="chegExcGal">🖼 Escolher a foto original</button></div>';
+    if(e.erro) h+='<div class="lv-aviso er" id="chegExcErro">'+esc(e.erro)+'</div>';
+    levFolha(h);
+    document.getElementById('chegExcInput').onchange=function(ev){ var f=ev.target.files[0]; ev.target.value=''; if(f) levChegExcArquivo(f); };
+    return;
+  }
+  h+='<div class="lv-ml ok"><div class="lv-tx">🖼 '+esc(e.nome||'foto')+'<small>'+(e.semHora ? 'o arquivo não tem a hora gravada — informe a hora da chegada' : 'hora gravada no arquivo: '+esc(levDataLonga(e.hora))+' '+esc(levHMS(e.hora))+' ✓')+'</small></div></div>';
+  if(e.semHora) h+='<div class="lv-cg-lb">Hora da chegada em 03/12/2026</div><input type="time" id="chegExcHora" value="'+attr(e.horaTxt||'')+'">';
+  if(e.dataUrl) h+='<img class="lv-cheg-prev" src="'+attr(e.dataUrl)+'" alt="foto da exceção">';
+  h+='<div class="lv-cg-lb">Quem chegou junto?</div>'+levChegChipsHtml(true)
+    +'<div class="lv-cg-lb">Seu PIN de administrador</div><input type="text" id="chegExcPin" class="pin-mask" inputmode="numeric" autocomplete="off" name="cheg_pin_nofill" data-lpignore="true" data-1p-ignore readonly onfocus="this.removeAttribute(\'readonly\')" value="'+attr(e.pin||'')+'">'
+    +(e.erro ? '<div class="lv-aviso er" id="chegExcErro">'+esc(e.erro)+'</div>' : '')
+    +'<div class="lv-fim"><button type="button" class="lv-b" data-a="chegExcCancelar">Cancelar</button><button type="button" class="lv-b ok big" data-a="chegExcRegistrar">✅ Registrar a exceção</button></div>';
+  levFolha(h);
+  var pi=document.getElementById('chegExcPin'); if(pi) pi.oninput=function(){ e.pin=pi.value; };
+  var hi=document.getElementById('chegExcHora'); if(hi) hi.onchange=function(){ e.horaTxt=hi.value; levChegExcMontar(); };
+  levChegChipsRenovar();
+}
+function levChegExcArquivo(f){
+  var e=_chegExc=_chegExc || { pin:'' };
+  var rb=new FileReader();
+  rb.onload=function(){
+    var hora=levExifHora(rb.result);
+    if(hora && levYmdSP(hora)!==CHEG_EXC_DIA){ e.foto=null; e.erro='Esta foto é de '+levDataLonga(hora)+' — a exceção vale só para a foto de 03/12/2026.'; levChegadaExc(); return; }
+    var ru=new FileReader();
+    ru.onload=function(){ var im=new Image(); im.onload=function(){ e.img=im; e.foto=true; e.nome=f.name||'foto.jpg'; e.erro=''; e.hora=hora||''; e.semHora=!hora; levChegExcMontar(); levChegadaExc(); };
+      im.onerror=function(){ e.erro='Não consegui ler essa foto.'; levChegadaExc(); }; im.src=ru.result; };
+    ru.readAsDataURL(f);
+  };
+  rb.readAsArrayBuffer(f);
+}
+function levChegExcHora(){
+  var e=_chegExc||{}; if(!e.semHora) return e.hora||'';
+  var m=/^(\d{2}):(\d{2})$/.exec(String(e.horaTxt||'')); if(!m) return '';
+  return new Date(CHEG_EXC_DIA+'T'+m[1]+':'+m[2]+':00-03:00').toISOString();
+}
+function levChegExcMontar(){
+  var e=_chegExc; if(!e || !e.img) return;
+  var hora=levChegExcHora(), s=levChegMedida(e.img.width, e.img.height), agora=new Date().toISOString(), os=(_osInfo && _osInfo.numero_os) || _osId || '—';
+  var l=['CHEGADA · EXCEÇÃO · '+(hora ? levDataLonga(hora)+' '+levHMS(hora) : '03/12/2026 --:--'), 'OS '+os+' · pela galeria em '+levDataLonga(agora).slice(0, 5)+' '+levHHMM(agora)];
+  e.dataUrl=levChegCarimbar(e.img, s[0], s[1], l, true);
+}
+async function levChegExcSha(pin){
+  var b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(pin)));
+  return Array.prototype.map.call(new Uint8Array(b), function(x){ return ('0'+x.toString(16)).slice(-2); }).join('');
+}
+async function levChegExcRegistrar(btn){
+  var e=_chegExc; if(!e || !e.foto) return;
+  var pinEl=document.getElementById('chegExcPin'); if(pinEl) e.pin=pinEl.value;
+  var hora=levChegExcHora();
+  if(!hora){ e.erro='Informe a hora da chegada de 03/12.'; levChegadaExc(); return; }
+  if(levYmdSP(hora)!==CHEG_EXC_DIA){ e.erro='A exceção vale só para 03/12/2026.'; levChegadaExc(); return; }
+  if(!levChegTecsMarcados(true).length){ e.erro='Marque quem chegou em 03/12.'; levChegadaExc(); return; }   // auditoria 1, A3
+  if(!/^\d{4,8}$/.test(String(e.pin||''))){ e.erro='Digite o seu PIN de administrador.'; levChegadaExc(); return; }
+  if(navigator.onLine===false){ e.erro='A exceção precisa de internet (o PIN é conferido na hora pelo servidor).'; levChegadaExc(); return; }
+  if(!_osId){ toast('Abra o levantamento pela tarefa da OS no PCF.'); return; }
+  if(btn && btn.dataset.pgpBusy==='1') return; if(btn){ btn.dataset.pgpBusy='1'; btn.disabled=true; btn.classList.add('is-busy'); }
+  try{
+    levChegExcMontar();
+    var hash=await levChegExcSha(e.pin), tecs=levChegTecsMarcados(true), os=_osInfo||{};
+    // auditoria 1, M1: a identificação da exceção fica no aparelho (não é segredo) até dar certo — a 2ª tentativa depois de uma queda no
+    // meio (um técnico gravado, outro não) reenvia com a MESMA e o servidor aceita; uma nova seria recusada como "já usada"
+    e.exu=e.exu || levLs('lev::exc424_uid') || ('exc424_'+pgpUid()); levLs('lev::exc424_uid', e.exu);
+    var obs='📷 EXCEÇÃO: foto de chegada de 03/12/2026 pela galeria · cheg_'+e.exu;
+    for(var i=0;i<tecs.length;i++){
+      var t=tecs[i];
+      var d=await gcFetchJson({ action:'presencaRegistrar', os_id:_osId, tipo:'CHEGADA', origem:'foto_excecao', excecao_uid:e.exu, usuario_id:t.id, usuario_nome:t.n,
+        client_uid:e.exu+'|'+(t.id||t.n), hora_evento:hora, admin_pin_hash:hash, obs:obs });
+      if(!d || d.status!=='ok'){ e.erro=(d && d.error) || 'O servidor não confirmou a exceção.'; e.pin=''; levChegadaExc(); return; }
+    }
+    hash=''; e.pin='';
+    if(levLs('lev::exc424_foto')!==e.exu) await PS.enqueue({ draftId:'levantamento::'+_osId+'::'+_tarefaId+'::_chegada', kind:'salvarFotoForm', url:GAS_URL, label:'Foto de chegada (exceção de 03/12)', body:{ action:'salvarFotoForm',
+      os:os.numero_os||_osId||'SemOS', os_id:_osId, cliente:os.cliente||'SemCliente', secao:'chegada', legenda:'Foto de chegada — EXCEÇÃO 03/12/2026 '+levHHMM(hora)+' (entrou pela galeria em '+levDataLonga(new Date().toISOString())+')',
+      nomeArquivo:'chegada_excecao_'+(os.numero_os||_osId)+'_20261203.jpg', base64:e.dataUrl.split(',')[1], mimeType:'image/jpeg', categoria:'foto_chegada', entity_type:'levantamento',
+      maquina_id:'', maquina_label:'Chegada', foto_uid:'cheg_'+e.exu, client_ts:Date.parse(hora), tecnico_nome:levTecNome() } });
+    var c=levChegLocal(); c.regs.push({ uid:e.exu, hora:hora, por_id:levTecId(), por_nome:levTecNome(), tecs:tecs, excecao:true }); levLs(kCheg(), c);
+    levLs('lev::exc424_foto', e.exu); levLs('lev::exc424', { em:new Date().toISOString(), os:_osId, hora:hora, uid:e.exu });
+    _chegExc=null; _chegTecs={}; levFecharFolha(); toast('✅ Exceção de 03/12 registrada ('+levHHMM(hora)+').'); PS.pump();
+  } catch(err){ e.erro='Sem resposta do servidor — a exceção não foi registrada. Tente de novo.'; e.pin=''; levChegadaExc(); }
+  finally { if(btn && document.body.contains(btn)){ delete btn.dataset.pgpBusy; btn.disabled=false; btn.classList.remove('is-busy'); } }
 }
 
 // ══ MODO MÁQUINA (p2–p8) ═══════════════════════════════════════════════════
@@ -2015,6 +2448,12 @@ async function levBootMaquina(p){
   ensureDraftId();
   document.getElementById('levExtras').style.display='';
   var d=null; try{ d=await PS.loadDraft(_draftId); }catch(e){}
+  // V3 (#424): sem a foto de chegada de hoje a máquina não abre (link direto, aba restaurada, rascunho de ontem). A chegada marcada em
+  //   OUTRO aparelho vem da presencaOS (guardada no aparelho pela lista; aqui relida se faltar). Máquina já concluída (enviando) abre.
+  if(!(d && d.status==='sending') && !levChegadaOk()){
+    await levChegadaCarregar();
+    if(!levChegadaOk()){ _saindo=true; location.replace(levUrl({ sem_chegada:'1' })); return; }
+  }
   if(d && d.state){
     Object.assign(state, d.state); _sending=(d.status==='sending'); _pdfPendente=!!d.pdfPending; _pdfErroMsg=String(d.pdfError||'');
     if(d.formUid) _formUid=d.formUid;
@@ -2735,9 +3174,21 @@ function levAcao(a, id, v, b){
   if(_sending && _maqId && ['menu','fecharFolha','irItem'].indexOf(a)<0) { toast('Esta máquina já foi concluída.'); return; }
   var it=null, o=levAcharItem(id); if(o) it=o.it;
   switch(a){
-    case 'abrirMaq': levTocarMaquina(id); return;
-    case 'novaMaq': levAbrirMaquina('EQ-'+Date.now()+'-'+Math.random().toString(36).slice(2,10), false, true); return;
-    case 'refazer': levAbrirMaquina(id, true); return;
+    case 'abrirMaq': if(!levChegadaOk()){ levChegadaPedir(); return; } levTocarMaquina(id); return;
+    case 'novaMaq': if(!levChegadaOk()){ levChegadaPedir(); return; } levAbrirMaquina('EQ-'+Date.now()+'-'+Math.random().toString(36).slice(2,10), false, true); return;
+    case 'refazer': if(!levChegadaOk()){ levFecharFolha(); levChegadaPedir(); return; } levAbrirMaquina(id, true); return;
+    // V3 (#424) — a foto de chegada
+    case 'chegCamera': levChegadaAbrirCamera(); return;
+    case 'chegFechar': levChegadaFecharCamera(); return;
+    case 'chegDisparar': levChegadaDisparar(); return;
+    case 'chegCel': var ci=document.getElementById('chegInput'); if(ci) ci.click(); return;
+    case 'chegTec': levChegTecTroca(id); return;
+    case 'chegRegistrar': levChegadaRegistrar(b); return;
+    case 'chegVer': levChegadaVer(); return;
+    case 'chegExc': levChegadaExc(); return;
+    case 'chegExcGal': var ce=document.getElementById('chegExcInput'); if(ce) ce.click(); return;
+    case 'chegExcCancelar': _chegExc=null; levFecharFolha(); return;
+    case 'chegExcRegistrar': levChegExcRegistrar(b); return;
     case 'encerrar': levEncerrar(); return;
     case 'encerrarJa': levEncerrarJa(b); return;
     case 'fecharFolha': levFecharFolha(); return;
@@ -2892,6 +3343,7 @@ function levFecharFolha(){ document.getElementById('levOv').classList.remove('op
 function levMenu(){
   var h='<h3>Opções</h3><div class="lv-menu">';
   h+='<button type="button" data-a="verEnvios">📤 Ver envios</button>';
+  if(levChegExcDisponivel()) h+='<button type="button" data-a="chegExc">📷 Foto de chegada de 03/12 (exceção única)</button>';   // V3 (#424, D4)
   if(_maqId && !_sending){
     h+='<button type="button" data-a="irExtras">＋ Adicionar item (o que o roteiro não previu)</button>';
     h+='<button type="button" data-a="irLista">↩ Voltar à lista (fica salvo)</button>';
@@ -3413,7 +3865,7 @@ async function psAbrirPainel(){
   var ov=document.getElementById('psOverlay'), box=document.getElementById('psJobs');
   var jobs=[]; try{ jobs=await PS.listJobs(); }catch(e){}
   jobs=jobs.filter(function(j){ return j.status!=='done'; }).sort(function(a,b){ return (b.createdAt||0)-(a.createdAt||0); });
-  var KIND={ saveFormulario:'Levantamento', salvarFotoForm:'Foto', salvarPdfDrive:'PDF da máquina', saveMachine:'Cadastro da máquina', vincularMaquinaOS:'Máquina na OS' };
+  var KIND={ saveFormulario:'Levantamento', salvarFotoForm:'Foto', salvarPdfDrive:'PDF da máquina', saveMachine:'Cadastro da máquina', vincularMaquinaOS:'Máquina na OS', presencaRegistrar:'Chegada' };
   if(!jobs.length) box.innerHTML='<div class="sub">Nenhum envio pendente. Tudo confirmado ✅</div>';
   else box.innerHTML=jobs.map(function(j){
     var who=(KIND[j.kind]||j.kind)+(j.label?(' — '+j.label):''), st=j.status==='dead'?'⚠ travado (revisar)':'⏳ pendente';
