@@ -7199,7 +7199,12 @@ SALV.init({
        diz "⏳ Enviando agora…", o que espera diz em quantos segundos tenta de novo, e o que já está na caixa do banco (FCX) diz
        "📥 Recebido pelo servidor — registrando", sem "Reenviar" (reenviar mandaria os dados de novo).
    ⚠ Nada aqui muda a fila: só lê, zera a espera (nextRetryAt) e chama as funções do PS. O banco 'properSafe' só é aberto aqui
-     DEPOIS do PS.open (nunca cria nem atualiza). Falha de qualquer parte cai no painel de antes. */
+     DEPOIS do PS.open (nunca cria nem atualiza). Falha de qualquer parte cai no painel de antes.
+   ⚠ Leitura: a fila carrega o base64 das fotos e do PDF. O painel só é relido quando algo pode ter mudado (aviso do PS nesta página,
+     ou a trava ocupada por outro contexto), e a lista só é redesenhada quando a assinatura do estado muda; a contagem regressiva
+     da espera anda sozinha, sem ler o banco. Item "em voo" = lease vivo E a trava ocupada (lease de contexto que morreu não engana).
+   ⚠ Toma o onclick do "Tentar enviar agora" e do "Reenviar" (o dono era o próprio painel do form, não outro mecanismo): o
+     original fica como reserva — sem o bloco instalado, o botão faz o que fazia. */
 (function () {
   'use strict';
   try { if (window.FILAUI) return; } catch (e) { return; }
@@ -7260,6 +7265,7 @@ SALV.init({
     if (n) nota('acordou', n);
     return n;
   }
+  function temLocks() { try { return !!(navigator.locks && navigator.locks.query); } catch (e) { return false; } }
   async function travada() {
     try { if (navigator.locks && navigator.locks.query) { var q = await navigator.locks.query(); return (q.held || []).some(function (l) { return l.name === TRAVA; }); } } catch (e) {}
     return false;
@@ -7297,12 +7303,12 @@ SALV.init({
       var abertos = ids.filter(function (id) { var n = m[id], a = antes[id] || {}; return n && n.status === 'pending' && (n.tries || 0) === (a.tries || 0); });
       if (!abertos.length) return { motivo: 'fim', m: m };
       if (!online()) return { motivo: 'offline', m: m };
-      var voo = lista.some(emVoo), trava = await travada();
+      var trava = await travada(), voo = (trava || !temLocks()) && lista.some(emVoo);   // lease sem trava = contexto que morreu
       if (trava && !voo && !rodando) { if (!travaDesde) travaDesde = agora; } else travaDesde = 0;
       if (travaDesde && agora - travaDesde > F.TRAVA_MS) return { motivo: 'trava', m: m };
       if (agora - t0 > F.LIMITE_MS) return { motivo: (voo || rodando) ? 'voo' : (trava ? 'trava' : 'parado'), m: m, voo: lista.filter(emVoo)[0] };
       if (!abertos.some(function (id) { return !(m[id].nextRetryAt > agora); })) return { motivo: 'espera', m: m };
-      if (!voo && !trava && !rodando) {
+      if (!trava && !rodando && !(voo && !temLocks())) {
         if (chamadas >= 4) return { motivo: 'parado', m: m };
         chamar();
       }
@@ -7311,23 +7317,26 @@ SALV.init({
     }
   }
   function resumir(ids, antes, r) {
-    var m = r.m || {}, env = 0, falhas = [], mortos = 0, prox = 0;
+    var m = r.m || {}, env = 0, cx = 0, falhas = [], mortos = 0, prox = 0;
     ids.forEach(function (id) {
-      if (fora[id]) return;
+      if (fora[id]) return;   // descartado no meio: não é "enviado"
       var n = m[id], a = antes[id] || {};
-      if (!n || n.status === 'done') { env++; return; }
+      if (n && n.status === 'done' && naCaixa(n)) { cx++; return; }   // FCX: chegou à caixa, o sistema ainda registra
+      if (!n || n.status === 'done') { env++; return; }               // sumiu = o form limpou o que o servidor confirmou
       if ((n.tries || 0) > (a.tries || 0) || (n.status === 'dead' && a.status !== 'dead')) {
         falhas.push(n);
         if (n.status === 'dead') mortos++; else if (n.nextRetryAt) prox = Math.max(prox, n.nextRetryAt);
       }
     });
-    var ok = env === 1 ? '✅ 1 enviado.' : ('✅ ' + env + ' enviados.'), pre = env ? ok + ' ' : '';
+    var ok = (env === 1 ? '✅ 1 enviado.' : ('✅ ' + env + ' enviados.')), okCx = '📥 ' + cx + (cx === 1 ? ' recebido' : ' recebidos') + ' pelo servidor — registrando.';
+    ok = env && cx ? ok + ' ' + okCx : (cx ? okCx : ok);
+    var pre = (env || cx) ? ok + ' ' : '';
     if (falhas.length) {
       var mot = String(falhas[0].lastError || 'falha de envio').slice(0, 140);
       return msg(pre + '⚠ Não foi: ' + mot + (mortos ? ' — toque em ↻ Reenviar no item.'
         : (' — tenta de novo sozinho' + (prox ? ' em ' + Math.max(1, Math.round((prox - Date.now()) / 1000)) + ' s' : '') + '.')), 'warn');
     }
-    if (r.motivo === 'fim') return msg(env ? ok : '✅ Nada pendente — tudo confirmado.', 'ok');
+    if (r.motivo === 'fim') return msg((env || cx) ? ok : '✅ Nada pendente — tudo confirmado.', 'ok');
     if (r.motivo === 'offline') return msg(pre + '📵 Sem internet — o que falta fica guardado e vai sozinho quando a conexão voltar.', 'warn');
     if (r.motivo === 'voo') return msg(pre + '⏳ Ainda enviando' + (r.voo && NOME[r.voo.kind] ? ' (' + NOME[r.voo.kind] + ')' : '') + ' — continua sozinho; pode fechar.', 'vai');
     if (r.motivo === 'trava') {
@@ -7366,9 +7375,11 @@ SALV.init({
       var j = mapa(await cru())[id];
       if (!j) return msg('Este envio já saiu da fila.', 'ok');
       if (naCaixa(j)) return msg('📥 Já chegou ao servidor — o sistema está registrando. Não precisa reenviar.', 'ok');
+      if (j.status === 'done') return msg('✅ Este envio já foi confirmado pelo servidor.', 'ok');   // não manda de novo
+      if (emVoo(j) && (await travada() || !temLocks())) return msg('⏳ Este envio está indo agora — espere o resultado aqui.', 'vai');
       await PS.retryJob(id);
       if (!online()) return msg('📵 Sem internet — vai sozinho quando a conexão voltar.', 'warn');
-      var antes = mapa(await cru());
+      var antes = {}; antes[id] = { status: 'pending', tries: 0 };   // o retry zerou: a 1ª tentativa, mesmo já feita, conta
       resumir([id], antes, await seguir([id], antes));
     } catch (e) {
       nota('reenviar', e && e.message); msg('⚠ Não consegui reenviar. Feche esta tela e abra de novo.', 'warn');
@@ -7376,11 +7387,20 @@ SALV.init({
   };
 
   // ── o painel: redesenha e diz o estado de cada item ─────────────────────────────────────────────────────────────────────
+  // UM dono (telas.md §4.1): toda pintura passa por repintar(), em fila; a lista só é refeita quando a assinatura muda.
   function aberto() { var ov = document.getElementById('psOverlay'); return !!(ov && ov.classList.contains('open')); }
   function armado() { return !!document.querySelector('#psJobs [data-armado="1"]'); }   // "Descartar? toque de novo" não se perde
-  async function decorar() {
+  function caixaVista(j) { return !!(j && (j.fcx_caixa || naCaixa(j))); }
+  function assinatura(lista, tr) {
+    var t = Date.now();
+    return (lista || []).filter(function (j) { return j && j.status !== 'done'; }).map(function (j) {
+      return [j.jobId, j.status, j.tries || 0, j.lastError || '', caixaVista(j) ? 'c' : '', ((tr || !temLocks()) && emVoo(j)) ? 'v' : '',
+              j.nextRetryAt > t ? 'w' : '', reenv[j.jobId] ? 'r' : ''].join(':');
+    }).join('|');
+  }
+  function decorar(lista, tr) {
     var box = document.getElementById('psJobs'); if (!box) return;
-    var m = mapa(await cru()), agora = Date.now();
+    var m = mapa(lista), agora = Date.now();
     caixaMsg();
     [].forEach.call(box.querySelectorAll('.ps-job'), function (el) {
       var bR = null, bD = null, id = null;
@@ -7391,36 +7411,63 @@ SALV.init({
       if (!bR) return;
       bR.onclick = function () { F.reenviar(id); return false; };
       var j = m[id], meta = el.querySelector('.meta'), err = el.querySelector('.err');
+      if (meta && meta.getAttribute('data-filaui-base') == null) meta.setAttribute('data-filaui-base', meta.textContent || '');
+      var base = meta ? meta.getAttribute('data-filaui-base') : '';
       function poe(t) {
         if (!meta) return;
-        var s = meta.textContent || '', k2 = s.replace(/^(⏳ pendente|⚠ travado \(revisar\))/, t);
-        meta.textContent = (k2 === s) ? (t + ' · ' + s) : k2;
+        var k2 = base.replace(/^(⏳ pendente|⚠ travado \(revisar\))/, t);
+        meta.textContent = (k2 === base) ? (t + ' · ' + base) : k2;
       }
-      if (reenv[id] || (j && emVoo(j))) {
+      var voa = !!(j && emVoo(j) && (tr || !temLocks()));
+      if (reenv[id] || voa) {
         el.classList.add('filaui-voo'); bR.disabled = true; if (bD) bD.disabled = true;
         bR.textContent = '⏳ Enviando…';
-        poe(reenv[id] && !(j && emVoo(j)) ? '⏳ Enviando…' : ('⏳ Enviando agora' + (j && j.lease_por && j.lease_por !== 'forms' ? ' (pelo app de campo)' : '') + '…'));
-      } else if (j && naCaixa(j)) {
+        poe(!voa ? '⏳ Enviando…' : ('⏳ Enviando agora' + (j.lease_por && j.lease_por !== 'forms' ? ' (pelo app de campo)' : '') + '…'));
+      } else if (caixaVista(j)) {
         el.classList.add('filaui-caixa'); bR.style.display = 'none'; if (err) err.style.display = 'none';
         poe('📥 Recebido pelo servidor — registrando');
-      } else if (j && j.status === 'pending' && j.nextRetryAt > agora) {
-        if (meta) meta.textContent += ' · nova tentativa em ' + Math.max(1, Math.round((j.nextRetryAt - agora) / 1000)) + ' s';
+      } else if (j && j.status === 'pending' && j.nextRetryAt > agora && meta) {
+        meta.textContent = base;
+        var sp = document.createElement('span'); sp.setAttribute('data-filaui-prox', String(j.nextRetryAt));
+        meta.appendChild(sp); contar(sp);
       }
     });
   }
-  var _rep = { vai: false, deNovo: false };
-  async function repintar() {
-    if (!aberto() || armado() || typeof F._abrir !== 'function') return;
-    if (_rep.vai) { _rep.deNovo = true; return; }
+  function contar(sp) {   // a contagem da espera anda sem ler o banco
+    var s = Math.round((Number(sp.getAttribute('data-filaui-prox')) - Date.now()) / 1000);
+    sp.textContent = s > 0 ? ' · nova tentativa em ' + s + ' s' : ' · tenta de novo em instantes';
+  }
+  var _rep = { vai: false, deNovo: false, forca: false };
+  async function repintar(forca) {
+    if (!forca && (!aberto() || armado())) return;
+    if (typeof F._abrir !== 'function') return;
+    if (_rep.vai) { _rep.deNovo = true; _rep.forca = (_rep.forca === 'abrir' || forca === 'abrir') ? 'abrir' : (forca || _rep.forca); return; }
     _rep.vai = true;
     try {
       var fechou = F._fechouEm;
-      await F._abrir();
-      if (F._fechouEm !== fechou) { var ov = document.getElementById('psOverlay'); if (ov) ov.classList.remove('open'); return; }
-      await decorar();
+      var lista = []; try { lista = (await PS.listJobs()) || []; } catch (e) { lista = []; }   // a visão de fora (FCX: na caixa = pendente)
+      var tr = await travada(), sig = assinatura(lista, tr);
+      var box = document.getElementById('psJobs');
+      var pinta = forca === 'abrir' || sig !== F._sig || !(box && box.querySelector('[data-filaui-base]') || /Nenhum envio/.test((box && box.textContent) || ''));
+      if (pinta) {
+        if (forca !== 'abrir' && !aberto()) return;
+        var orig = PS.listJobs;
+        // ⚠ SOBRESCREVE PS.listJobs só durante a chamada SÍNCRONA do painel do form (ele lê a fila na 1ª linha): a lista já lida
+        PS.listJobs = function () { return Promise.resolve(lista.slice()); };
+        var p; try { p = F._abrir(); } finally { PS.listJobs = orig; }
+        await p;
+        F._sig = sig;
+        if (F._fechouEm !== fechou && !(F._abriuEm > F._fechouEm)) {   // fechou durante a pintura: não reabre
+          var ov = document.getElementById('psOverlay'); if (ov) ov.classList.remove('open'); return;
+        }
+        decorar(lista, tr);
+      }
       if (F.ultima) { var el = caixaMsg(); if (el && el.hidden) { el.textContent = F.ultima; el.hidden = false; } }
     } catch (e) { nota('repintar', e && e.message); }
-    finally { _rep.vai = false; if (_rep.deNovo) { _rep.deNovo = false; setTimeout(repintar, 60); } }
+    finally {
+      _rep.vai = false;
+      if (_rep.deNovo) { var f = _rep.forca; _rep.deNovo = false; _rep.forca = false; setTimeout(function () { repintar(f); }, 60); }
+    }
   }
   F.repintar = repintar;
 
@@ -7429,8 +7476,8 @@ SALV.init({
     var ab = window.psAbrirPainel, fe = window.psFecharPainel;
     if (typeof ab !== 'function') return;
     F._abrir = function () { return ab.apply(window, arguments); };
-    // ⚠ SOBRESCREVE psAbrirPainel (a lista de sempre + o estado de cada item: em voo, na caixa, esperando)
-    window.psAbrirPainel = async function () { var r = await ab.apply(this, arguments); try { await decorar(); } catch (e) { nota('decorar', e && e.message); } return r; };
+    // ⚠ SOBRESCREVE psAbrirPainel (a lista de sempre + o estado de cada item: em voo, na caixa, esperando — pela fila do repintar)
+    window.psAbrirPainel = function () { F._abriuEm = Date.now(); return repintar('abrir'); };
     if (typeof fe === 'function') {
       // ⚠ SOBRESCREVE psFecharPainel (anota o fechar: uma repintura em curso não reabre o painel)
       window.psFecharPainel = function () { F._fechouEm = Date.now(); if (!F._ocupado) msg(''); return fe.apply(this, arguments); };
@@ -7451,8 +7498,15 @@ SALV.init({
       b.onclick = function () { return (typeof _comLoadingBtn_ === 'function') ? _comLoadingBtn_(b, F.agora, '⏳ Enviando…') : F.agora(); };
     });
     try { PS.onChange(function () { clearTimeout(F._tmC); F._tmC = setTimeout(repintar, 300); }); } catch (e) {}
+    // o PCF e o service worker não avisam esta página: com o painel aberto, relê só quando a trava está (ou acabou de estar) ocupada
+    var trAntes = false, volta = 0;
     setInterval(function () {
-      try { if (aberto() && !F._ocupado && document.visibilityState !== 'hidden') repintar(); } catch (e) {}
+      try {
+        [].forEach.call(document.querySelectorAll('#psJobs [data-filaui-prox]'), contar);
+        if (!aberto() || F._ocupado || document.visibilityState === 'hidden') return;
+        if (!temLocks()) { if (++volta % 3 === 0) repintar(); return; }
+        travada().then(function (tr) { if (tr || trAntes) repintar(); trAntes = tr; });
+      } catch (e) {}
     }, F.OLHAR_MS);
     F.instalado = true;
   }
