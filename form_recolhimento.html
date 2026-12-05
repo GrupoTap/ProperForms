@@ -1265,10 +1265,11 @@ window.PS = (function(){
        confirmar; o GAS copia para a pasta da OS a cada 5 min, com o MESMO foto_uid / pdf_uid de sempre: nunca vira dois no Drive);
      · os DADOS (saveFormulario) vão para a caixa coleta_envio do banco (≈ 1 s) e o GAS aplica pelo doPost de sempre. Os dados
        passam NA FRENTE das fotos e do PDF que ainda estão na fila (R3: a tarefa fecha antes de o PDF chegar ao Drive — o PDF
-       já está guardado no banco).
+       segue na fila do aparelho até subir; se ele travar, o ⚠ da fila e o "Gerar o PDF agora" de sempre continuam valendo).
    O desfecho do servidor volta pela caixa (pc_coleta_estado): "registrado" completa o envio com a tarefa (concluída ou não, o
      form_id, a correção — o que o REAB lê); "recusado" põe o envio em ⚠ (Ver envios › Reenviar manda de novo). Enquanto a
-     caixa diz "recebido", a instância NÃO é apagada nem arquivada (o checkFinalize espera) e a tela final diz 📥.
+     caixa diz "recebido", a instância NÃO é apagada nem arquivada (o checkFinalize e o faxineiro esperam — até 48 h; quem acompanha
+     é o crachá de quem mandou) e a tela final diz 📥.
    Caminho antigo de reserva (até a P6, #389): sem crachá, chave desligada (banco ou localStorage.fcx = 'off'), SQL ainda não
      rodou, o banco/bucket recusou, corpo fora da régua, ou o banco sem resposta depois de 2 tentativas ⇒ o envio vai ao Apps
      Script como sempre, pelo sender do próprio formulário (mesma identidade).
@@ -1437,7 +1438,8 @@ window.PS = (function(){
     var d = rv.d || {};
     if (d.ok !== true) { if (d.motivo === 'desligado') desligar('caixa desligada no banco'); return { fora: 'caixa: ' + (d.motivo || '?') }; }
     return { ok: true, caixa: { estado: String(d.estado || 'recebido'), recebido_em: d.recebido_em || null, aplicado_em: d.aplicado_em || null,
-                                motivo: d.motivo || null, visit_id: String(d.visit_id || ('form:' + c.form_uid)), ja: !!d.ja } };
+                                motivo: d.motivo || null, visit_id: String(d.visit_id || ('form:' + c.form_uid)), ja: !!d.ja,
+                                sub: String(claims(tok).sub || ''), em: Date.now() } };
   }
   function resultadoCaixa(cx) {
     var r = { status: 'ok', ok: true, caixa: cx };
@@ -1516,6 +1518,7 @@ window.PS = (function(){
         r = await enviarArquivo(job, tok);
         if (r.ok) {
           FCX.arquivos++; log('☁', job.kind, job.label || '');
+          try { if (job.body) delete job.body.base64; } catch (eB) {}   // (auditoria 1, nº 10) o arquivo já está no servidor: o base64 sai da fila
           if (job.kind === 'salvarFotoForm' && job.photoId != null) {
             try { await PS.updatePhoto(job.photoId, { uploadStatus: 'ok', uploadUrl: '' }); } catch (e) {}
             try { if (typeof markPhotoSent === 'function') markPhotoSent(job.photoId, ''); } catch (e) {}
@@ -1534,7 +1537,14 @@ window.PS = (function(){
   PS.setSender = function (fn) { senderForm = fn; return _setSender.call(PS, typeof fn === 'function' ? senderFcx : fn); };
 
   // ── o acompanhamento: o que o servidor fez com os dados que estão na caixa ──────────────────────────────────────────────
-  function naCaixa(j) { return !!(j && j.kind === 'saveFormulario' && j.status === 'done' && j.result && j.result.caixa && /^(recebido|aplicando)$/.test(j.result.caixa.estado)); }
+  // (auditoria 1, nº 2) o envio que a caixa não respondeu em 48 h deixa de segurar a instância (vira "chegou", como antes do caminho novo):
+  // o técnico de outro crachá, o crachá vencido ou o servidor parado não prendem o rascunho e as fotos no aparelho para sempre
+  var PRAZO_CAIXA = 48 * 3600000;
+  function naCaixa(j) {
+    return !!(j && j.kind === 'saveFormulario' && j.status === 'done' && j.result && j.result.caixa && /^(recebido|aplicando)$/.test(j.result.caixa.estado)
+              && Date.now() - (j.result.caixa.em || j.updatedAt || 0) < PRAZO_CAIXA);
+  }
+  function doCracha(j, sub) { var s = j && j.result && j.result.caixa && j.result.caixa.sub; return !s || !sub || String(s) === String(sub); }
   FCX.naCaixa = naCaixa;
   var _acTm = 0, _acRodando = false, ultimo = {};
   function acompanhar(logo) { try { clearTimeout(_acTm); _acTm = setTimeout(rodarAcompanhar, logo ? 4000 : 15000); } catch (e) {} }
@@ -1548,6 +1558,9 @@ window.PS = (function(){
       resta = true;
       var tok = cracha();
       if (!tok || !online() || !visivel()) return;
+      var sub0 = String(claims(tok).sub || '');
+      vivos = vivos.filter(function (j) { return doCracha(j, sub0); });   // a caixa só responde a quem mandou (pc_coleta_estado filtra pelo dono)
+      if (!vivos.length) return;
       var vids = vivos.map(function (j) { return j.result.caixa.visit_id || ('form:' + j.body.form_uid); }).slice(0, 80);
       var r = await rpc('pc_coleta_estado', { p: { vids: vids } }, tok);
       if (!r.ok || !r.d || !Array.isArray(r.d.itens)) return;
@@ -1608,7 +1621,12 @@ window.PS = (function(){
       }
       var cx = sf.result.caixa;
       if (sf.status === 'dead') { el.style.cssText += ';border:1px solid #b45309;background:#2a1a06;color:#fde68a'; el.textContent = '⚠ ' + (sf.lastError || 'O servidor recusou os dados.') + ' Toque em “Ver envios” para reenviar.'; }
-      else if (naCaixa(sf)) { el.style.cssText += ';border:1px solid #0e7490;background:#0c2233;color:#bae6fd'; el.textContent = '📥 Os dados chegaram ao servidor às ' + hhmm(cx.recebido_em) + ' — o sistema está registrando. Pode fechar o app.'; }
+      else if (naCaixa(sf)) {
+        var tk = cracha(), outro = tk && !doCracha(sf, String(claims(tk).sub || ''));
+        el.style.cssText += ';border:1px solid #0e7490;background:#0c2233;color:#bae6fd';
+        el.textContent = '📥 Os dados chegaram ao servidor às ' + hhmm(cx.recebido_em) + ' — o sistema está registrando. Pode fechar o app.' +
+          (!tk ? ' (Para ver o registro aqui, entre de novo com o PIN.)' : (outro ? ' (Foram enviados com o login de outra pessoa: o registro aparece no PCM.)' : ''));
+      }
       else { el.style.cssText += ';border:1px solid #15803d;background:#0f2a1a;color:#bbf7d0'; el.textContent = '✅ Registrado no sistema' + (cx.aplicado_em ? ' às ' + hhmm(cx.aplicado_em) : '') + '.'; }
       el.style.display = '';
     } catch (e) { nota(e, 'pintar'); }
@@ -1628,6 +1646,13 @@ window.PS = (function(){
           if (id) { var js = await PS.jobsOf(id); if (js.some(naCaixa)) { acompanhar(true); pintar(); return; } }
         } catch (e) {}
         return oCf.apply(this, arguments);
+      };
+      var oLi = window.limparInstanciasConcluidas;
+      // ⚠ SOBRESCREVE limparInstanciasConcluidas (auditoria 1, nº 1: o faxineiro conta o envio "na caixa" como ainda vivo — não arquiva nem apaga)
+      if (typeof oLi === 'function') window.limparInstanciasConcluidas = async function () {
+        var oJ = PS.jobsOf;
+        PS.jobsOf = function (id) { return oJ.call(PS, id).then(function (js) { return (js || []).map(function (j) { return naCaixa(j) ? Object.assign({}, j, { status: 'pending' }) : j; }); }); };
+        try { return await oLi.apply(this, arguments); } finally { PS.jobsOf = oJ; }
       };
       var oOk = window.atualizarOkScreen;
       // ⚠ SOBRESCREVE atualizarOkScreen (a linha do 📥/✅ da caixa, depois do texto do formulário e do REAB)
