@@ -816,6 +816,50 @@ const CHECK_ITENS = [
   { k:'dano_transp', label:'Sem dano de transporte visível' },
 ];
 
+/* ████ INICIO SECADOR01 · Form 01 em modo secador (ProperCare-backlog#553) ████
+   Liga com ?equip=secador na Form_URL da tarefa do roteiro (o PCF e o PCM acrescentam os_id/tarefa_id com '&').
+   Troca o título, o checklist de chegada, a orientação das fotos e os exemplos dos campos de texto, e marca
+   `equipamento_tipo:'secador'` no campos_json. O tipo_formulario continua 'form01' DE PROPÓSITO: é o Form 01 que
+   põe a máquina na custódia OFICINA (GAS v144) e que o Quadro da Oficina lê como hora do recebimento (SQL 135).
+   Sem o parâmetro, nada aqui roda: o Form 01 fica exatamente como era. */
+var F1_SECADOR = (function(){
+  try { return String(new URLSearchParams(location.search).get('equip') || '').trim().toLowerCase() === 'secador'; }
+  catch (e) { return false; }
+})();
+function f1Equip(maiusc){ return F1_SECADOR ? (maiusc ? 'SECADOR' : 'secador') : (maiusc ? 'MÁQUINA' : 'máquina'); }
+if (F1_SECADOR) {
+  CHECK_ITENS.splice(0, CHECK_ITENS.length,
+    { k:'sec_gabinete',    label:'Gabinete e painel sem quebra ou amassado' },
+    { k:'sec_plaqueta',    label:'Plaqueta de identificação legível (modelo, gás, vazão)' },
+    { k:'sec_conexoes',    label:'Conexões de entrada e saída de ar com tampa ou bujão' },
+    { k:'sec_cabo',        label:'Cabo de alimentação presente' },
+    { k:'sec_purgador',    label:'Purgador de condensado presente' },
+    { k:'sec_condensador', label:'Aletas do condensador sem amassado' },
+    { k:'dano_transp',     label:'Sem dano de transporte visível' }
+  );
+  state.equipamento_tipo = 'secador';
+  (function(){
+    try {
+      document.title = 'Form 01 — Recebimento de secador';
+      var h1 = document.querySelector('h1'); if (h1) h1.textContent = '📥 Recebimento de secador';
+      var sub = h1 && h1.nextElementSibling; if (sub && sub.classList.contains('sub')) sub.textContent = 'Registro do estado do secador na chegada à oficina — Form 01';
+      var h2s = document.querySelectorAll('.card h2');
+      for (var i = 0; i < h2s.length; i++) {
+        if (String(h2s[i].textContent || '').indexOf('Fotos da chegada') < 0) continue;
+        var dica = h2s[i].nextElementSibling;
+        if (dica && dica.classList.contains('sub')) dica.innerHTML = 'Fotografe: <b>os 4 lados</b> · <b>a plaqueta</b> · '
+          + '<b>as conexões de entrada e saída de ar</b> · <b>o painel/controlador</b> · <b>o purgador</b> · cada avaria. '
+          + 'Protege contra reclamação posterior.';
+      }
+      var av = document.getElementById('f_avarias'); if (av) av.placeholder = 'Ex.: gabinete amassado, aletas tortas, falta a tampa de uma conexão...';
+      var ac = document.getElementById('f_acessorios'); if (ac) ac.placeholder = 'Ex.: pré-filtro, pós-filtro, purgador eletrônico, cabo, manual...';
+      var fr = document.getElementById('f_frete'); if (fr) fr.placeholder = 'Quem entregou o secador';
+      var lb = ac && ac.previousElementSibling; if (lb && lb.tagName === 'LABEL') lb.textContent = 'Acessórios/itens que acompanham o secador';
+    } catch (e) { /* o modo secador é texto: nunca derruba o formulário */ }
+  })();
+}
+/* ████ FIM SECADOR01 ████ */
+
 function initChecklist(){
   const box = document.getElementById('checklist');
   box.innerHTML = CHECK_ITENS.map(it => `
@@ -1485,7 +1529,7 @@ function buildPdfLayout(){
   const html = ''
     + '<div class="p1-header">'
     +   '<div class="p1-logo"><span class="p1-logo-circle">P</span></div>'
-    +   '<div class="p1-title"><span class="p1-form-name">FORM 01 — RECEBIMENTO DE MÁQUINA</span>'
+    +   '<div class="p1-title"><span class="p1-form-name">FORM 01 — RECEBIMENTO DE ' + f1Equip(true) + '</span>'   // #553 (SECADOR01)
     +     '<span class="p1-form-sub">Registro do estado na chegada à oficina</span></div>'
     +   '<div class="p1-fields">'
     +     '<div class="p1-id-row"><span class="p1-id-label">OS Nº</span><span class="p1-id-val">' + esc(id.os||'') + '</span>'
@@ -1552,7 +1596,7 @@ async function enviarPdfParaDrive(){
       maquina_id: (_maqAtual && _maqAtual.id) || '',
       maquina_label: (_maqAtual ? maqLabel(_maqAtual) : (id.equipamento || '')),
       base64: base64, fileName: 'Recebimento_Form01_' + (_num || _osId || 's_os') + '.pdf',
-      categoria:'pdf_form01', caption:'Recebimento de máquina (Form 01)', pdf_uid: _pdfUid,
+      categoria:'pdf_form01', caption:'Recebimento de ' + f1Equip() + ' (Form 01)', pdf_uid: _pdfUid,
       createdBy: (id.tecnico || (_sess && _sess.tecnico && _sess.tecnico.nome) || '')
     };
     pgpEsperaLonga('📤 Enviando o PDF ao Drive…');   // 13/08 (perf)
@@ -2496,11 +2540,11 @@ function lvDocForm01(){
   var fotos = brutas.map(function(f){
     return { dataUrl: (f && f.url) ? (_p1FotoB64[f.url] || '') : '', legenda: (f && f.caption) || 'Estado na chegada' };
   });
-  var doc = lvNovoDoc('FORM 01 — Recebimento de máquina', 'Registro do estado na chegada à oficina');
+  var doc = lvNovoDoc('FORM 01 — Recebimento de ' + f1Equip(), 'Registro do estado na chegada à oficina');   // #553 (SECADOR01)
   var L = new Laudo(doc, { titulo:'Form 01 — Recebimento', tecnico:id.tecnico || '—', data:lvData(id.data) }, {
     cabecalho: function(L, primeira){
       return lvCabBarra(L, primeira, {
-        titulo:'Form 01 — Recebimento de máquina',
+        titulo:'Form 01 — Recebimento de ' + f1Equip(),   // #553 (SECADOR01)
         subtitulo:'Registro do estado na chegada à oficina',
         dir:'OS ' + (id.os || '—') + ' · ' + (id.cliente || '—'),
         campos:[['OS Nº', id.os], ['Data:', lvData(id.data)], ['Cliente:', id.cliente], ['Responsável:', id.tecnico]]
