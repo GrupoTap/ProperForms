@@ -2915,7 +2915,17 @@ function prepararTelaFinal(falhou) {
     btnV.textContent = _retornoUrl ? '✅ Concluir e voltar ao ProperAdmin' : '✅ Concluir e voltar ao pipeline';
   }
   if (btnR) btnR.style.display = destino ? 'none' : '';
-  if (!destino || falhou) return;   // com envio pendente NÃO sai sozinho da tela
+  // ProperCare-backlog#526 — envio FALHOU: o "Concluir e voltar" apagava o rascunho de um diagnóstico que
+  // não chegou ao servidor (um toque e o preenchimento sumia). Agora ele some até o envio confirmar; o
+  // rascunho é gravado já e o "💾 Salvar Rascunho" volta. O Reenviar com sucesso chama esta função de novo
+  // com falhou=false, e o botão reaparece.
+  if (falhou) {
+    if (btnV) btnV.style.display = 'none';
+    if (btnR) btnR.style.display = '';
+    try { saveDraft(); } catch (e) {}
+    return;
+  }
+  if (!destino) return;   // com envio pendente NÃO sai sozinho da tela
   Promise.resolve(_pdfAguardando).catch(function(){}).then(function() {
     if (_currentScreenId !== 'screen-final') return;
     var sw = document.getElementById('sync-warning');
@@ -2950,7 +2960,9 @@ function voltarAoPipeline() {
   _autoVoltaTimer = null;
   // O diagnóstico já está no sistema — o rascunho local só atrapalharia a
   // próxima OS que abrisse este form (era a classe do bug do rascunho global).
-  try { localStorage.removeItem(DRAFT_KEY); } catch(e) {}
+  // ProperCare-backlog#526 — só apaga com o envio CONFIRMADO (_formularioEnviado volta a false quando o
+  // servidor recusa ou não responde). Sem a confirmação o rascunho fica e a página sai sem apagar nada.
+  if (!_osId || _formularioEnviado) { try { localStorage.removeItem(DRAFT_KEY); } catch(e) {} }
   var destino = destinoDeVolta();                      // 12/08
   if (!destino) {
     if (history.length > 1) history.back();
@@ -3770,7 +3782,11 @@ async function printAll() {
 }
 
 function newDiagnostic() {
-  if (!confirm('Iniciar novo diagnóstico? O rascunho atual será apagado.')) return;
+  // ProperCare-backlog#526 — diagnóstico de OS que ainda NÃO chegou ao servidor: o aviso diz isso antes de apagar.
+  var _naoChegou = !!_osId && !_formularioEnviado;
+  if (!confirm(_naoChegou
+      ? 'ATENÇÃO: este diagnóstico ainda NÃO chegou ao sistema.\n\nIniciar um novo apaga o que foi preenchido. Apagar mesmo assim?'
+      : 'Iniciar novo diagnóstico? O rascunho atual será apagado.')) return;
   window._descartando = true;   // SALV: nenhum salvamento agendado regrava o que está sendo descartado
   localStorage.removeItem(DRAFT_KEY);
   location.reload();
