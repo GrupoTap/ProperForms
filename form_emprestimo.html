@@ -11,7 +11,7 @@
 <!--
   ════════════════════════════════════════════════════════════════════════════
   29/09/2026 — REAB_V1 · o formulário diz a verdade sobre a tarefa e deixa CORRIGIR
-  (par do GAS v159 · PCF V118). Chamado da PGP-2026-0094: a tela final dizia
+  (par do GAS v159 · PCF V118). Chamado da PGP-2026-NNNN: a tela final dizia
   "tarefa concluída" com a tarefa ABERTA no servidor, e o rascunho selado não
   tinha saída. Agora: a tela final lê o que o servidor respondeu; tarefa aberta
   com o envio feito oferece "Corrigir e reenviar" com tudo preenchido; o envio
@@ -95,7 +95,7 @@
   5. FOTO QUE NÃO EXISTE PARA DE MENTIR. O laudo dizia "foto não disponível
      neste aparelho" tanto para foto que subiu ao Drive e não está aqui quanto
      para ponto fotográfico que NUNCA foi preenchido. Agora são duas frases
-     diferentes — o `Termo_Entrega_Locacao_PGP-2026-0029` de 03/08 saiu com as
+     diferentes — o `Termo_Entrega_Locacao_PGP-2026-NNNN` de 03/08 saiu com as
      três semeadas em branco e o texto culpou o aparelho.
 
   TIPO DO FORMULÁRIO (mesmo padrão de 03/08)
@@ -1818,7 +1818,7 @@ window.PS = (function(){
    🔑 BLOCO IDÊNTICO nos 7 formulários selados pela fila (generica, corretiva, locacao, emprestimo,
       entrega_tecnica, exec_pistao, diag_oficina). A bancada compara o texto entre os sete.
 
-   O CHAMADO (29/09, PGP-2026-0094, Geovani): a tarefa constava "em andamento" no PCM e o formulário,
+   O CHAMADO (29/09, PGP-2026-NNNN, Técnico D): a tarefa constava "em andamento" no PCM e o formulário,
    ao ser aberto, dizia "A tarefa foi concluída… voltando ao pipeline". Três defeitos empilhados:
      (a) o servidor não concluiu (tipo do modelo ≠ formulário — conserto no GAS v159 R1) e
          respondeu "ok" sem dizer isso;
@@ -3634,11 +3634,11 @@ async function enviar(){
   // ══════════════════════════════════════════════════════════════════════
   // 01/09/2026 — O PDF ENTRA NA FILA ANTES DO `saveFormulario`.
   //
-  // Medido na PGP-2026-0064 (entrega em empréstimo, 31/08): as fotos subiram
+  // Medido na PGP-2026-NNNN (entrega em empréstimo, 31/08): as fotos subiram
   // 19:52, o `saveFormulario` às 20:55 — e ele FECHA a tarefa L01 pelo
   // `autoCompletarTarefa`. O PDF só chegou no dia seguinte, 16:57, pela
   // retomada do `_pdfPendente`. Entre um e outro o pipeline mostrava
-  // "Concluído por: Geovani · Auto ⚙" e NADA dizia que faltava o laudo.
+  // "Concluído por: Técnico D · Auto ⚙" e NADA dizia que faltava o laudo.
   //
   // A fila do ProperSafe é FIFO: enfileirar o PDF primeiro faz a tarefa fechar
   // depois do laudo ter subido, na ordem em que os dois fatos acontecem.
@@ -4522,8 +4522,8 @@ function empDestinoNome(){
   return (sel && sel.value) ? sel.value : '';
 }
 // Cliente NOVO = modo 'outro', nome digitado, e esse nome não bate com nenhum da
-// lista do PCM. Comparação sem acento/caixa/pontuação — 'J.R. Ferragens' e
-// 'JR FERRAGENS' são o mesmo cliente e não geram pedido de cadastro à toa.
+// lista do PCM. Comparação sem acento/caixa/pontuação — 'Cliente R' e
+// 'Cliente R' são o mesmo cliente e não geram pedido de cadastro à toa.
 function empNorm(t){
   return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
     .toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -4653,7 +4653,7 @@ function empEcoDatas(){
 /* ══ 31/08 (2ª volta) — NÚMERO DO EMPRÉSTIMO E DO CONTRATO ═══════════════
    Pedido do Fernando: parar de inventar número em campo. Formato decidido por
    ele: `EMP-<nº da OS sem prefixo>-<iniciais de quem recebeu>`, ex.
-   `EMP-2026-0101-JRF` a partir da OS `PGP-2026-0101` e da J.R. Ferragens. O
+   `EMP-2026-NNNN-CLR` a partir da OS `PGP-2026-NNNN` e da Cliente R. O
    contrato nasce com o MESMO número (decisão dele) e é sobrescrito à mão quando
    houver proposta de verdade.
 
@@ -4683,9 +4683,9 @@ function empNumeroSugerido(){
 }
 /* 🔴 O QUE A BANCADA PEGOU (31/08, 2ª volta): "só preencher campo vazio" NÃO
    BASTA AQUI. O nº da OS chega pela URL, no boot — antes de existir destino. O
-   primeiro cálculo gravava `EMP-2026-0101` sem iniciais, e a partir daí o campo
-   não estava mais vazio: escolher a J.R. Ferragens depois NUNCA acrescentava o
-   `-JRF`. Na prática o sufixo que o Fernando pediu quase nunca sairia.
+   primeiro cálculo gravava `EMP-2026-NNNN` sem iniciais, e a partir daí o campo
+   não estava mais vazio: escolher a Cliente R depois NUNCA acrescentava o
+   `-CLR`. Na prática o sufixo que o Fernando pediu quase nunca sairia.
    A regra certa distingue duas coisas que "campo preenchido" confunde: o que o
    TÉCNICO digitou (intocável) e o que ESTE CÓDIGO sugeriu (pode ser atualizado
    quando a sugestão muda). `_numAuto` guarda a última sugestão escrita; se o
@@ -5405,7 +5405,7 @@ Laudo.prototype.tabela = function(cols, larguras, linhas, opt){
 
    Este é o conserto que mais vale para o cliente: era aqui que a guilhotina
    cortava meia foto no pé de uma página e meia no topo da outra (o defeito da
-   OS PGP-2026-0033). A legenda nunca se separa da figura porque as duas são
+   OS PGP-2026-NNNN). A legenda nunca se separa da figura porque as duas são
    reservadas juntas.
    Sobrando foto ímpar, ela ocupa a linha inteira em vez de deixar meia folha
    branca (G4).
@@ -5450,7 +5450,7 @@ Laudo.prototype.figuras = function(fotos, opt){
         /* 🔴 31/08 — DUAS COISAS DIFERENTES QUE DIZIAM A MESMA FRASE.
            O ponto fotográfico sem NENHUMA foto e a foto que subiu ao Drive mas
            cujos bytes não estão neste aparelho imprimiam o mesmo texto — "foto
-           não disponível neste aparelho". No `Termo_Entrega_Locacao_PGP-2026-0029`
+           não disponível neste aparelho". No `Termo_Entrega_Locacao_PGP-2026-NNNN`
            (03/08) as três fotos semeadas estavam VAZIAS e o laudo culpou o
            celular: quem leu entendeu falha técnica, quando o que houve foi ponto
            não preenchido. Agora quem monta a figura diz qual é o caso, em

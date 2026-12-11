@@ -17,7 +17,7 @@
 
   POR QUE EXISTE: decisão do mesmo dia — a OS de ENTREGA fecha na entrega; a posse
   da máquina fica no Parque fora de casa (estado, não tarefa); a VOLTA é uma OS
-  própria de recolhimento. Uma OS de entrega aberta até fev/2028 (Localiza)
+  própria de recolhimento. Uma OS de entrega aberta até fev/2028 (Cliente D)
   poluiria quadro, agenda e estatística.
 
   O QUE É: fork do form_locacao.html publicado (md5 4a8d5ab2) — o motor inteiro
@@ -49,7 +49,7 @@
 <!--
   ════════════════════════════════════════════════════════════════════════════
   29/09/2026 — REAB_V1 · o formulário diz a verdade sobre a tarefa e deixa CORRIGIR
-  (par do GAS v159 · PCF V118). Chamado da PGP-2026-0094: a tela final dizia
+  (par do GAS v159 · PCF V118). Chamado da PGP-2026-NNNN: a tela final dizia
   "tarefa concluída" com a tarefa ABERTA no servidor, e o rascunho selado não
   tinha saída. Agora: a tela final lê o que o servidor respondeu; tarefa aberta
   com o envio feito oferece "Corrigir e reenviar" com tudo preenchido; o envio
@@ -1706,7 +1706,7 @@ window.PS = (function(){
    🔑 BLOCO IDÊNTICO nos 7 formulários selados pela fila (generica, corretiva, locacao, emprestimo,
       entrega_tecnica, exec_pistao, diag_oficina). A bancada compara o texto entre os sete.
 
-   O CHAMADO (29/09, PGP-2026-0094, Geovani): a tarefa constava "em andamento" no PCM e o formulário,
+   O CHAMADO (29/09, PGP-2026-NNNN, Técnico D): a tarefa constava "em andamento" no PCM e o formulário,
    ao ser aberto, dizia "A tarefa foi concluída… voltando ao pipeline". Três defeitos empilhados:
      (a) o servidor não concluiu (tipo do modelo ≠ formulário — conserto no GAS v159 R1) e
          respondeu "ok" sem dizer isso;
@@ -3116,11 +3116,11 @@ async function enviar(){
   // ══════════════════════════════════════════════════════════════════════
   // 01/09/2026 — O PDF ENTRA NA FILA ANTES DO `saveFormulario`.
   //
-  // Medido na PGP-2026-0064 (entrega em empréstimo, 31/08): as fotos subiram
+  // Medido na PGP-2026-NNNN (entrega em empréstimo, 31/08): as fotos subiram
   // 19:52, o `saveFormulario` às 20:55 — e ele FECHA a tarefa L01 pelo
   // `autoCompletarTarefa`. O PDF só chegou no dia seguinte, 16:57, pela
   // retomada do `_pdfPendente`. Entre um e outro o pipeline mostrava
-  // "Concluído por: Geovani · Auto ⚙" e NADA dizia que faltava o laudo.
+  // "Concluído por: Técnico D · Auto ⚙" e NADA dizia que faltava o laudo.
   //
   // A fila do ProperSafe é FIFO: enfileirar o PDF primeiro faz a tarefa fechar
   // depois do laudo ter subido, na ordem em que os dois fatos acontecem.
@@ -4547,7 +4547,7 @@ Laudo.prototype.tabela = function(cols, larguras, linhas, opt){
 
    Este é o conserto que mais vale para o cliente: era aqui que a guilhotina
    cortava meia foto no pé de uma página e meia no topo da outra (o defeito da
-   OS PGP-2026-0033). A legenda nunca se separa da figura porque as duas são
+   OS PGP-2026-NNNN). A legenda nunca se separa da figura porque as duas são
    reservadas juntas.
    Sobrando foto ímpar, ela ocupa a linha inteira em vez de deixar meia folha
    branca (G4).

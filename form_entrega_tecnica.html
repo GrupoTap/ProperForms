@@ -11,7 +11,7 @@
 <!--
   ════════════════════════════════════════════════════════════════════════════
   29/09/2026 — REAB_V1 · o formulário diz a verdade sobre a tarefa e deixa CORRIGIR
-  (par do GAS v159 · PCF V118). Chamado da PGP-2026-0094: a tela final dizia
+  (par do GAS v159 · PCF V118). Chamado da PGP-2026-NNNN: a tela final dizia
   "tarefa concluída" com a tarefa ABERTA no servidor, e o rascunho selado não
   tinha saída. Agora: a tela final lê o que o servidor respondeu; tarefa aberta
   com o envio feito oferece "Corrigir e reenviar" com tudo preenchido; o envio
@@ -1835,7 +1835,7 @@ window.PS = (function(){
    🔑 BLOCO IDÊNTICO nos 7 formulários selados pela fila (generica, corretiva, locacao, emprestimo,
       entrega_tecnica, exec_pistao, diag_oficina). A bancada compara o texto entre os sete.
 
-   O CHAMADO (29/09, PGP-2026-0094, Geovani): a tarefa constava "em andamento" no PCM e o formulário,
+   O CHAMADO (29/09, PGP-2026-NNNN, Técnico D): a tarefa constava "em andamento" no PCM e o formulário,
    ao ser aberto, dizia "A tarefa foi concluída… voltando ao pipeline". Três defeitos empilhados:
      (a) o servidor não concluiu (tipo do modelo ≠ formulário — conserto no GAS v159 R1) e
          respondeu "ok" sem dizer isso;
@@ -4474,7 +4474,7 @@ function empEcoDatas(){
 }
 /* ══ NÚMERO DA ENTREGA E DO CONTRATO (herdado do empréstimo, 31/08) ══════
    Formato: `ET-<nº da OS sem prefixo>-<iniciais do cliente>`, ex.
-   `ET-2026-0101-JRF` a partir da OS `PGP-2026-0101` e da J.R. Ferragens. O
+   `ET-2026-NNNN-CLR` a partir da OS `PGP-2026-NNNN` e da Cliente R. O
    contrato nasce com o MESMO número e é sobrescrito à mão quando houver
    proposta de verdade. Aqui as iniciais saem do CLIENTE DA OS — não há
    destino separado nesta entrega, a máquina é dele.
@@ -4506,8 +4506,8 @@ function empNumeroSugerido(){
 /* 🔴 O QUE A BANCADA PEGOU (31/08, 2ª volta) E QUE CONTINUA VALENDO: "só
    preencher campo vazio" NÃO BASTA AQUI. O nº da OS chega pela URL, no boot —
    antes de o nome do cliente ter chegado do PCM. O primeiro cálculo gravava
-   `ET-2026-0101` sem iniciais, e a partir daí o campo não estava mais vazio:
-   o cliente chegando depois NUNCA acrescentava o `-JRF`.
+   `ET-2026-NNNN` sem iniciais, e a partir daí o campo não estava mais vazio:
+   o cliente chegando depois NUNCA acrescentava o `-CLR`.
    A regra certa distingue duas coisas que "campo preenchido" confunde: o que o
    TÉCNICO digitou (intocável) e o que ESTE CÓDIGO sugeriu (pode ser atualizado
    quando a sugestão muda). `_numAuto` guarda a última sugestão escrita; se o
@@ -5253,7 +5253,7 @@ Laudo.prototype.tabela = function(cols, larguras, linhas, opt){
 
    Este é o conserto que mais vale para o cliente: era aqui que a guilhotina
    cortava meia foto no pé de uma página e meia no topo da outra (o defeito da
-   OS PGP-2026-0033). A legenda nunca se separa da figura porque as duas são
+   OS PGP-2026-NNNN). A legenda nunca se separa da figura porque as duas são
    reservadas juntas.
    Sobrando foto ímpar, ela ocupa a linha inteira em vez de deixar meia folha
    branca (G4).
@@ -5298,7 +5298,7 @@ Laudo.prototype.figuras = function(fotos, opt){
         /* 🔴 31/08 — DUAS COISAS DIFERENTES QUE DIZIAM A MESMA FRASE.
            O ponto fotográfico sem NENHUMA foto e a foto que subiu ao Drive mas
            cujos bytes não estão neste aparelho imprimiam o mesmo texto — "foto
-           não disponível neste aparelho". No `Termo_Entrega_Locacao_PGP-2026-0029`
+           não disponível neste aparelho". No `Termo_Entrega_Locacao_PGP-2026-NNNN`
            (03/08) as três fotos semeadas estavam VAZIAS e o laudo culpou o
            celular: quem leu entendeu falha técnica, quando o que houve foi ponto
            não preenchido. Agora quem monta a figura diz qual é o caso, em
