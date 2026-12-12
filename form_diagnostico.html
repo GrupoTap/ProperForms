@@ -3120,11 +3120,11 @@ async function enviar(){
   // ══════════════════════════════════════════════════════════════════════
   // 01/09/2026 — O PDF ENTRA NA FILA ANTES DO `saveFormulario`.
   //
-  // Medido na PGP-2026-0064 (entrega em empréstimo, 31/08): as fotos subiram
+  // Medido na PGP-2026-NNNN (entrega em empréstimo, 31/08): as fotos subiram
   // 19:52, o `saveFormulario` às 20:55 — e ele FECHA a tarefa L01 pelo
   // `autoCompletarTarefa`. O PDF só chegou no dia seguinte, 16:57, pela
   // retomada do `_pdfPendente`. Entre um e outro o pipeline mostrava
-  // "Concluído por: Geovani · Auto ⚙" e NADA dizia que faltava o laudo.
+  // "Concluído por: Técnico D · Auto ⚙" e NADA dizia que faltava o laudo.
   //
   // A fila do ProperSafe é FIFO: enfileirar o PDF primeiro faz a tarefa fechar
   // depois do laudo ter subido, na ordem em que os dois fatos acontecem.

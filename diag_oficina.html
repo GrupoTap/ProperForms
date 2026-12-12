@@ -42,7 +42,7 @@
 <!--
   ════════════════════════════════════════════════════════════════════════════
   29/09/2026 — REAB_V1 · o formulário diz a verdade sobre a tarefa e deixa CORRIGIR
-  (par do GAS v159 · PCF V118). Chamado da PGP-2026-0094: a tela final dizia
+  (par do GAS v159 · PCF V118). Chamado da PGP-2026-NNNN: a tela final dizia
   "tarefa concluída" com a tarefa ABERTA no servidor, e o rascunho selado não
   tinha saída. Agora: a tela final lê o que o servidor respondeu; tarefa aberta
   com o envio feito oferece "Corrigir e reenviar" com tudo preenchido; o envio
@@ -112,7 +112,7 @@
   ════════════════════════════════════════════════════════════════════════════
 form_generica.html — 05/08/2026 — MOTOR DE PDF PAGINADO (tp-*), igual ao do form_locacao
   MOTIVO: o PDF da OS genérica ainda usava o motor antigo (UM canvas gigante fatiado
-  em folhas A4 pelo jsPDF). Na OS PGP-2026-0033 isso se viu: foto cortada ao meio na
+  em folhas A4 pelo jsPDF). Na OS PGP-2026-NNNN isso se viu: foto cortada ao meio na
   virada da página, nenhum rodapé, nenhuma paginação, itens soltos em caixinhas e
   meia folha em branco. Agora o motor é o MESMO do Termo de Entrega em Locação (03/08):
   cada folha A4 (794×1123 @96dpi) é montada e capturada separadamente.
@@ -1780,7 +1780,7 @@ window.PS = (function(){
    🔑 BLOCO IDÊNTICO nos 7 formulários selados pela fila (generica, corretiva, locacao, emprestimo,
       entrega_tecnica, exec_pistao, diag_oficina). A bancada compara o texto entre os sete.
 
-   O CHAMADO (29/09, PGP-2026-0094, Geovani): a tarefa constava "em andamento" no PCM e o formulário,
+   O CHAMADO (29/09, PGP-2026-NNNN, Técnico D): a tarefa constava "em andamento" no PCM e o formulário,
    ao ser aberto, dizia "A tarefa foi concluída… voltando ao pipeline". Três defeitos empilhados:
      (a) o servidor não concluiu (tipo do modelo ≠ formulário — conserto no GAS v159 R1) e
          respondeu "ok" sem dizer isso;
@@ -4219,7 +4219,7 @@ async function psDrop(id){ if(confirm('Descartar este envio? O dado desta etapa 
 // montado como uma lista de elementos INDIVISÍVEIS, medidos um a um e
 // distribuídos em folhas A4 reais (794×1123 @96dpi), cada folha capturada
 // separadamente pelo html2canvas. Consequências diretas (todas eram defeito do
-// canvas único anterior, visíveis na OS PGP-2026-0033):
+// canvas único anterior, visíveis na OS PGP-2026-NNNN):
 //   • nenhuma foto, linha de tabela ou assinatura é mais cortada ao virar a página;
 //   • toda folha tem rodapé com cliente, data e Pág. X/Y;
 //   • cabeçalho de seção nunca fica órfão no pé da folha;
@@ -5427,7 +5427,7 @@ Laudo.prototype.tabela = function(cols, larguras, linhas, opt){
 
    Este é o conserto que mais vale para o cliente: era aqui que a guilhotina
    cortava meia foto no pé de uma página e meia no topo da outra (o defeito da
-   OS PGP-2026-0033). A legenda nunca se separa da figura porque as duas são
+   OS PGP-2026-NNNN). A legenda nunca se separa da figura porque as duas são
    reservadas juntas.
    Sobrando foto ímpar, ela ocupa a linha inteira em vez de deixar meia folha
    branca (G4).
@@ -5918,7 +5918,7 @@ function lvStatusCor(st){ return st==='ok' ? LV_COR.ok : (st==='at' ? LV_COR.at 
 // Qualquer exceção aqui dentro caía no catch de `enfileirarPdf`, que só marcava
 // `_pdfPendente` e mostrava um toast — a exceção real era descartada e ninguém
 // ficava sabendo O QUE quebrou (foi exatamente esse o buraco do laudo da OS
-// PGP-2026-0053). Agora o motor carrega um MARCADOR do que estava desenhando e
+// PGP-2026-NNNN). Agora o motor carrega um MARCADOR do que estava desenhando e
 // a exceção sobe com esse contexto grudado na mensagem.
 // ⚠ Nome público INTOCADO: `lvDocDiagOficina` continua existindo com a mesma
 //   assinatura; o que ganhou nome novo foi o corpo, que ninguém chama de fora.
