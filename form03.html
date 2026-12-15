@@ -6526,5 +6526,65 @@ SALV.init({
 })();
 </script>
 <!-- ████ FIM FILAUI_V1 ████ -->
+<!-- ████ MAQENV_V1 (ProperCare-backlog#466) ████ -->
+<script>
+/* MAQENV_V1 — 15/12/2026. BLOCO IDÊNTICO nos 7 formulários que leem horímetro e não mandavam a máquina (form02, form03, form04,
+   form_corretiva, form_locacao, form_recolhimento, form_generica), antes do </body>. Fonte: ProperCare-backlog entregas/466/forms/.
+   1 · O saveFormulario leva maquina_id = a máquina escolhida (_maqAtual.id): pela fila do aparelho (PS.enqueue) e pelo caminho
+       antigo (gasPostJson). Com o id, o Apps Script (v213) grava o horímetro do campo próprio na máquina certa também em OS com
+       várias máquinas. Corpo que já tem maquina_id não muda. O form01 fica de fora (lá o maquina_id muda a custódia).
+   2 · A escolha do seletor de máquina fica no aparelho por formulário + OS + tarefa e volta ao reabrir o rascunho: só _maqAtual e o
+       valor do seletor (sem selMaquina, que reescreveria os campos que o técnico já mexeu). */
+(function () {
+  if (window.__maqenvV1) return; window.__maqenvV1 = true;
+  function g(f, d) { try { var v = f(); return v == null ? d : v; } catch (e) { return d; } }
+  function maqId() { return String(g(function () { return _maqAtual && _maqAtual.id; }, '') || ''); }
+  function chave() {
+    return 'pc_maqenv::' + String(location.pathname.split('/').pop() || '') + '::' + g(function () { return _osId; }, '') + '::' + g(function () { return _tarefaId; }, '');
+  }
+  function poe(body) {
+    if (body && typeof body === 'object' && body.action === 'saveFormulario' && !body.maquina_id) { var id = maqId(); if (id) body.maquina_id = id; }
+    return body;
+  }
+  // 1 · o envio leva o id
+  try {
+    if (window.PS && typeof PS.enqueue === 'function' && !PS.enqueue.__maqenv) {
+      var _enq = PS.enqueue;
+      PS.enqueue = function (job) { try { if (job && job.kind === 'saveFormulario') poe(job.body); } catch (e) {} return _enq.apply(this, arguments); };
+      PS.enqueue.__maqenv = true;
+    }
+  } catch (e) {}
+  try {
+    if (typeof gasPostJson === 'function' && !gasPostJson.__maqenv) {
+      var _gpj = gasPostJson;
+      // ⚠ SOBRESCREVE gasPostJson
+      gasPostJson = function (p) { try { poe(p); } catch (e) {} return _gpj.apply(this, arguments); };
+      gasPostJson.__maqenv = true;
+    }
+  } catch (e) {}
+  // 2 · a escolha fica guardada e volta ao reabrir
+  function sel() { return document.getElementById('f_maqSel') || document.getElementById('i_maqSel'); }
+  function lista() { return g(function () { return _maquinas; }, []) || []; }
+  document.addEventListener('change', function (ev) {
+    var s = sel(); if (!s || ev.target !== s || s.value === '') return;
+    var m = lista()[parseInt(s.value, 10)];
+    try { if (m && m.id && g(function () { return _osId; }, '')) localStorage.setItem(chave(), String(m.id)); } catch (e) {}
+  }, true);
+  var n = 0, t = setInterval(function () {
+    n++;
+    if (n > 120) { clearInterval(t); return; }                    // 60 s: a lista não veio
+    if (maqId()) { clearInterval(t); return; }                     // já tem máquina (uma só na OS, ou o técnico escolheu)
+    var s = sel(), l = lista(); if (!s || !l.length || s.options.length < 2) return;
+    var id = ''; try { id = localStorage.getItem(chave()) || ''; } catch (e) {}
+    clearInterval(t); if (!id) return;
+    for (var i = 0; i < l.length; i++) if (l[i] && String(l[i].id) === id) {
+      s.value = String(i);
+      try { _maqAtual = l[i]; } catch (e) {}
+      return;
+    }
+  }, 500);
+})();
+</script>
+<!-- ████ FIM MAQENV_V1 ████ -->
 </body>
 </html>
