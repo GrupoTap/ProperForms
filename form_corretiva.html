@@ -6787,5 +6787,127 @@ try{
 })();
 </script>
 <!-- ████ FIM FILAUI_V1 ████ -->
+<!-- ████ MAQENV_V1 (ProperCare-backlog#466) ████ -->
+<script>
+/* MAQENV_V1 — 15/12/2026. BLOCO IDÊNTICO nos 7 formulários que leem horímetro e não mandavam a máquina (form02, form03, form04,
+   form_corretiva, form_locacao, form_recolhimento, form_generica), antes do </body>. Fonte: ProperCare-backlog entregas/466/forms/.
+   1 · O saveFormulario leva maquina_id = a máquina escolhida (_maqAtual.id): pela fila do aparelho (PS.enqueue) e pelo caminho
+       antigo (gasPostJson). Com o id, o Apps Script (v213) grava o horímetro do campo próprio na máquina certa também em OS com
+       várias máquinas. Corpo que já tem maquina_id não muda. O form01 fica de fora (lá o maquina_id muda a custódia).
+   2 · A escolha do seletor de máquina fica no aparelho por formulário + OS + tarefa e volta ao reabrir o rascunho: só _maqAtual e o
+       valor do seletor (sem selMaquina, que reescreveria os campos que o técnico já mexeu). */
+(function () {
+  if (window.__maqenvV1) return; window.__maqenvV1 = true;
+  function g(f, d) { try { var v = f(); return v == null ? d : v; } catch (e) { return d; } }
+  function maqId() { return String(g(function () { return _maqAtual && _maqAtual.id; }, '') || ''); }
+  function chave() {
+    return 'pc_maqenv::' + String(location.pathname.split('/').pop() || '') + '::' + g(function () { return _osId; }, '') + '::' + g(function () { return _tarefaId; }, '');
+  }
+  function poe(body) {
+    if (body && typeof body === 'object' && body.action === 'saveFormulario' && !body.maquina_id) { var id = maqId(); if (id) body.maquina_id = id; }
+    return body;
+  }
+  // 1 · o envio leva o id
+  try {
+    if (window.PS && typeof PS.enqueue === 'function' && !PS.enqueue.__maqenv) {
+      var _enq = PS.enqueue;
+      PS.enqueue = function (job) { try { if (job && job.kind === 'saveFormulario') poe(job.body); } catch (e) {} return _enq.apply(this, arguments); };
+      PS.enqueue.__maqenv = true;
+    }
+  } catch (e) {}
+  try {
+    if (typeof gasPostJson === 'function' && !gasPostJson.__maqenv) {
+      var _gpj = gasPostJson;
+      // ⚠ SOBRESCREVE gasPostJson
+      gasPostJson = function (p) { try { poe(p); } catch (e) {} return _gpj.apply(this, arguments); };
+      gasPostJson.__maqenv = true;
+    }
+  } catch (e) {}
+  // 2 · a escolha fica guardada e volta ao reabrir
+  function sel() { return document.getElementById('f_maqSel') || document.getElementById('i_maqSel'); }
+  function lista() { return g(function () { return _maquinas; }, []) || []; }
+  document.addEventListener('change', function (ev) {
+    var s = sel(); if (!s || ev.target !== s || s.value === '') return;
+    var m = lista()[parseInt(s.value, 10)];
+    try { if (m && m.id && g(function () { return _osId; }, '')) localStorage.setItem(chave(), String(m.id)); } catch (e) {}
+  }, true);
+  var n = 0, t = setInterval(function () {
+    n++;
+    if (n > 120) { clearInterval(t); return; }                    // 60 s: a lista não veio
+    if (maqId()) { clearInterval(t); return; }                     // já tem máquina (uma só na OS, ou o técnico escolheu)
+    var s = sel(), l = lista(); if (!s || !l.length || s.options.length < 2) return;
+    var id = ''; try { id = localStorage.getItem(chave()) || ''; } catch (e) {}
+    clearInterval(t); if (!id) return;
+    for (var i = 0; i < l.length; i++) if (l[i] && String(l[i].id) === id) {
+      s.value = String(i);
+      try { _maqAtual = l[i]; } catch (e) {}
+      return;
+    }
+  }, 500);
+})();
+</script>
+<!-- ████ FIM MAQENV_V1 ████ -->
+<!-- ████ COR466_V1 (ProperCare-backlog#466) ████ -->
+<script>
+/* COR466_V1 — 15/12/2026. Só na corretiva, antes do </body> (depois do MAQENV_V1). Fonte: ProperCare-backlog entregas/466/forms/.
+   O horímetro passa a ir SÓ pelo formulário (o Apps Script v213 grava no cadastro e no histórico, e a leitura menor vai à leitura à
+   espera da Calibração). Antes, o atualizarMaquinaCadastro gravava o Hor.Total direto pelo saveMachine logo depois de enfileirar o
+   formulário: quando o envio chegava, a leitura já era igual ao cadastro e não entrava no histórico; e um confirm() forçava a menor.
+   · atualizarMaquinaCadastro manda só o REGIME (o Hor.Total vai o do cadastro, sem forceHorimetro) e só quando o regime mudou.
+   · campos_json.maquina.horimetro_editado = true quando o técnico digitou no campo e o número difere do cadastro que veio com a
+     máquina: é a marca que o Apps Script usa para tratar a leitura como lida, não como o pré-preenchimento.
+   · leitura menor que o cadastro: aviso sob o campo, sem travar o envio. */
+(function () {
+  if (window.__cor466V1) return; window.__cor466V1 = true;
+  function g(f, d) { try { var v = f(); return v == null ? d : v; } catch (e) { return d; } }
+  function cad() { var n = parseInt(g(function () { return _maqAtual && _maqAtual.hourTotal; }, ''), 10); return isFinite(n) ? n : 0; }
+  function chave() { return 'pc_cor466_ed::' + g(function () { return _osId; }, '') + '::' + g(function () { return _tarefaId; }, ''); }
+  function editou() { try { return localStorage.getItem(chave()) === '1'; } catch (e) { return false; } }
+  function valor() { var e = document.getElementById('f_horimetro'); var n = parseInt(e ? String(e.value || '').trim() : '', 10); return isFinite(n) ? n : null; }
+  function aviso() {
+    var h = document.getElementById('hint_horimetro'); if (!h) return;
+    var v = valor(), c = cad(), base = c ? ('No cadastro: <b>' + c + ' h</b>') : 'Sem horímetro no cadastro — lance a leitura atual.';
+    h.innerHTML = (v !== null && c > 0 && v > 0 && v < c)
+      ? base + '<br><span style="color:#b45309">⚠ Menor que o cadastro. Confira o número. Se o painel foi trocado ou zerado, envie assim: o escritório confere na Calibração.</span>'
+      : base;
+  }
+  document.addEventListener('input', function (ev) {
+    if (!ev.target || ev.target.id !== 'f_horimetro') return;
+    try { if (g(function () { return _osId; }, '')) localStorage.setItem(chave(), '1'); } catch (e) {}
+    aviso();
+  }, true);
+  // ⚠ SOBRESCREVE atualizarMaquinaCadastro
+  atualizarMaquinaCadastro = async function () {
+    if (!_maqAtual || !_maqAtual.id) return;
+    if (typeof corxOmit === 'function' && corxOmit('maquina')) return;
+    var turnos = lerTurnos();
+    if (!turnos.length || JSON.stringify(turnos) === JSON.stringify(_maqAtual.regimeData || [])) return;
+    var mu = Object.assign({}, _maqAtual, { regimeData: turnos });
+    delete mu.forceHorimetro;
+    try {
+      var d = await gcFetchJson({ action: 'saveMachine', machine: mu });
+      if (d && d.status === 'ok') { _maqAtual.regimeData = turnos; toast('Regime da máquina atualizado'); }
+    } catch (e) { /* silencioso — o regime também está no laudo */ }
+  };
+  try {
+    if (window.PS && typeof PS.enqueue === 'function' && !PS.enqueue.__cor466) {
+      var _enq = PS.enqueue;
+      PS.enqueue = function (job) {
+        try {
+          var cj = job && job.kind === 'saveFormulario' && job.body && job.body.campos_json;
+          if (cj && typeof cj === 'object' && cj.maquina && typeof cj.maquina === 'object') {
+            var v = parseInt(String(cj.maquina.horimetro == null ? '' : cj.maquina.horimetro).trim(), 10);
+            cj.maquina = Object.assign({}, cj.maquina, { horimetro_editado: !!(editou() && isFinite(v) && v > 0 && v !== cad()) });
+          }
+        } catch (e) {}
+        return _enq.apply(this, arguments);
+      };
+      PS.enqueue.__cor466 = true;
+    }
+  } catch (e) {}
+  setTimeout(aviso, 1500);
+})();
+</script>
+<!-- ████ FIM COR466_V1 ████ -->
 </body>
 </html>
