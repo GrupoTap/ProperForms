@@ -6856,7 +6856,7 @@ try{
    · atualizarMaquinaCadastro manda só o REGIME (o Hor.Total vai o do cadastro, sem forceHorimetro) e só quando o regime mudou.
    · campos_json.maquina.horimetro_editado = true quando o técnico digitou no campo e o número difere do cadastro que veio com a
      máquina: é a marca que o Apps Script usa para tratar a leitura como lida, não como o pré-preenchimento.
-   · leitura menor que o cadastro: aviso sob o campo, sem travar o envio. */
+   · leitura menor que o cadastro: aviso sob o campo, sem travar o envio. Trocar a máquina no seletor zera a marca. */
 (function () {
   if (window.__cor466V1) return; window.__cor466V1 = true;
   function g(f, d) { try { var v = f(); return v == null ? d : v; } catch (e) { return d; } }
@@ -6875,6 +6875,12 @@ try{
     if (!ev.target || ev.target.id !== 'f_horimetro') return;
     try { if (g(function () { return _osId; }, '')) localStorage.setItem(chave(), '1'); } catch (e) {}
     aviso();
+  }, true);
+  // trocou de máquina: a digitação era da outra (o número no campo não é leitura desta) — a marca recomeça
+  document.addEventListener('change', function (ev) {
+    if (!ev.target || ev.target.id !== 'f_maqSel') return;
+    try { localStorage.removeItem(chave()); } catch (e) {}
+    setTimeout(aviso, 50);
   }, true);
   // ⚠ SOBRESCREVE atualizarMaquinaCadastro
   atualizarMaquinaCadastro = async function () {
