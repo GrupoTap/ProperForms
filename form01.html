@@ -483,6 +483,10 @@ form01.html — 11/07/2026 — Sprint F: form_uid + envio robusto + fotos com et
   .sn button.sim.on{background:var(--green);border-color:var(--green);color:#07240f}
   .sn button.nao.on{background:var(--red);border-color:var(--red);color:#2a0a0a}
   .sn button.na.on{background:var(--muted);border-color:var(--muted);color:#0b0b0b}
+  /* #656: a cor do Sim/Não segue o sentido da pergunta (snSentido) */
+    .sn button.on.sn-bom{background:var(--green);border-color:var(--green);color:#07240f}
+    .sn button.on.sn-prob{background:var(--red);border-color:var(--red);color:#2a0a0a}
+    .sn button.on.sn-fato{background:var(--accent);border-color:var(--accent);color:#fff}
   .item{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}
   .item:first-child{border-top:0;padding-top:0;margin-top:0}
   .photo-zone{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
@@ -2057,11 +2061,11 @@ const _pdfUid  = 'pdf_' + _formUid;   // 29/07 (F-01b): uid estável do PDF (ded
 const state = { fotos: { chegada: [] }, checklist: {} };
 
 const CHECK_ITENS = [
-  { k:'carenagem', label:'Carenagem/gabinete sem danos aparentes' },
+  { k:'ha_carenagem', label:'Há danos aparentes na carenagem/gabinete?', p:'sim' },   // #656: chave nova (o Sim inverteu)
   { k:'placa',     label:'Placa de identificação legível' },
-  { k:'completa',  label:'Máquina completa (sem faltar componentes)' },
-  { k:'vazamento', label:'Sem vazamento de óleo na chegada' },
-  { k:'dano_transp', label:'Sem dano de transporte visível' },
+  { k:'completa',  label:'Máquina completa, com todos os componentes?' },
+  { k:'ha_vazamento', label:'Há vazamento de óleo na chegada?', p:'sim' },   // #656
+  { k:'ha_dano_transp', label:'Há dano de transporte visível?', p:'sim' },   // #656
 ];
 
 /* ████ INICIO SECADOR01 · Form 01 em modo secador (ProperCare-backlog#553) ████
@@ -2077,13 +2081,13 @@ var F1_SECADOR = (function(){
 function f1Equip(maiusc){ return F1_SECADOR ? (maiusc ? 'SECADOR' : 'secador') : (maiusc ? 'MÁQUINA' : 'máquina'); }
 if (F1_SECADOR) {
   CHECK_ITENS.splice(0, CHECK_ITENS.length,
-    { k:'sec_gabinete',    label:'Gabinete e painel sem quebra ou amassado' },
+    { k:'ha_sec_gabinete', label:'Há quebra ou amassado no gabinete ou painel?', p:'sim' },   // #656
     { k:'sec_plaqueta',    label:'Plaqueta de identificação legível (modelo, gás, vazão)' },
     { k:'sec_conexoes',    label:'Conexões de entrada e saída de ar com tampa ou bujão' },
     { k:'sec_cabo',        label:'Cabo de alimentação presente' },
     { k:'sec_purgador',    label:'Purgador de condensado presente' },
-    { k:'sec_condensador', label:'Aletas do condensador sem amassado' },
-    { k:'dano_transp',     label:'Sem dano de transporte visível' }
+    { k:'ha_sec_condensador', label:'Há amassado nas aletas do condensador?', p:'sim' },   // #656
+    { k:'ha_dano_transp',  label:'Há dano de transporte visível?', p:'sim' }   // #656
   );
   state.equipamento_tipo = 'secador';
   (function(){
@@ -2108,14 +2112,24 @@ if (F1_SECADOR) {
 }
 /* ████ FIM SECADOR01 ████ */
 
+/* ProperCare-backlog#656 — a cor segue o SENTIDO da pergunta, nunca a palavra.
+   Toda pergunta Sim/Não de estado declara a resposta-problema em `p`:
+   'sim' = o Sim é o problema; ausente = o Não é o problema; '-' = fato/registro (sem cor). */
+function snSentido(it, v){
+  if (v !== 'sim' && v !== 'nao') return '';
+  var p = (it && it.p) || 'nao';
+  if (p === '-') return 'fato';
+  return v === p ? 'prob' : 'bom';
+}
+function snCls(it, v){ var s = snSentido(it, v); return s ? (' sn-' + s) : ''; }
 function initChecklist(){
   const box = document.getElementById('checklist');
   box.innerHTML = CHECK_ITENS.map(it => `
     <div class="item">
       <div>${it.label}</div>
       <div class="sn" data-k="${it.k}">
-        <button class="sim" onclick="setSN('${it.k}','sim',this)">Sim</button>
-        <button class="nao" onclick="setSN('${it.k}','nao',this)">Não</button>
+        <button class="sim${snCls(it,'sim')}" onclick="setSN('${it.k}','sim',this)">Sim</button>
+        <button class="nao${snCls(it,'nao')}" onclick="setSN('${it.k}','nao',this)">Não</button>
         <button class="na"  onclick="setSN('${it.k}','na',this)">N/A</button>
       </div>
     </div>`).join('');
@@ -3412,6 +3426,9 @@ async function psDrop(id){ if(confirm('Descartar este envio? O dado desta etapa 
 
 var LV_PW = 210, LV_PH = 297;
 
+/* ProperCare-backlog#656 (D3): o PDF usa o cabeçalho padrão do form_generica — logo Proper,
+   "PROPERCARE · PROPER COMPRESSORES", régua laranja; os campos que iam no cabeçalho viram o bloco Identificação. */
+const LOGO_DATAURL = 'data:image/png;base64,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';
 var LV_COR = {
   preto:'#1a1a1a', texto:'#222222', suave:'#666666', linha:'#d9d9d9',
   fundoK:'#f4f4f4', zebra:'#fafafa', laranja:'#f58220', laranja2:'#e85d1f',
@@ -3843,7 +3860,7 @@ Laudo.prototype.tabela = function(cols, larguras, linhas, opt){
         x2 += wCel; continue;
       }
       var cor = (cc && typeof cc === 'object' && cc.cor) ? cc.cor : this.C.texto;
-      if (opt.statusCol === k){
+      if (opt.statusCol === k && !(cc && typeof cc === 'object' && cc.cor)){   // #656: cor explícita (sentido da pergunta) vence a palavra
         var v = String((cc && typeof cc === 'object') ? cc.txt : cc || '');
         if (/cr[íi]tic|reprov|n[ãa]o conforme|^n[ãa]o$/i.test(v)) cor = this.C.cr;
         else if (/aten|parcial|ressalva|regular/i.test(v)) cor = this.C.at;
@@ -4185,43 +4202,52 @@ function lvDocForm01(){
   var doc = lvNovoDoc('FORM 01 — Recebimento de ' + f1Equip(), 'Registro do estado na chegada à oficina');   // #553 (SECADOR01)
   var L = new Laudo(doc, { titulo:'Form 01 — Recebimento', tecnico:id.tecnico || '—', data:lvData(id.data) }, {
     cabecalho: function(L, primeira){
-      return lvCabBarra(L, primeira, {
-        titulo:'Form 01 — Recebimento de ' + f1Equip(),   // #553 (SECADOR01)
-        subtitulo:'Registro do estado na chegada à oficina',
-        dir:'OS ' + (id.os || '—') + ' · ' + (id.cliente || '—'),
-        campos:[['OS Nº', id.os], ['Data:', lvData(id.data)], ['Cliente:', id.cliente], ['Responsável:', id.tecnico]]
+      return lvCabMarca(L, primeira, {   // #656 (D3): cabeçalho padrão
+        marca:'PROPERCARE · PROPER COMPRESSORES',
+        subtitulo:'Form 01 — Recebimento de ' + f1Equip(),
+        titulo:'Form 01 — Recebimento de ' + f1Equip(),
+        ref:'OS ' + (id.os || '—'),
+        dir:(id.cliente || '—'),
+        img:(typeof LOGO_DATAURL !== 'undefined') ? LOGO_DATAURL : null
       });
     },
     rodapeEsq:'propercompressores.com.br · FORM 01 — Recebimento · documento gerado automaticamente',
     rodapeEsq2:'Responsável pelo recebimento: ' + (id.tecnico || '—')
   });
 
-  L.banda('Identificação do equipamento');
+  var n = 0;   // #656 (D3): seções numeradas, como no padrão
+  L.h1(++n, 'Identificação');
   L.kv([
+    ['OS Nº', id.os], ['Data', lvData(id.data)],
+    ['Cliente', id.cliente], ['Responsável', id.tecnico],
     ['Equipamento / TAG', id.equipamento],
     ['Modelo / Série',    id.modelo],
     ['Transportadora / frete', id.frete]
   ], { pularVazio:false, kw:48 });
 
-  L.banda('Integridade na chegada');
+  L.h1(++n, 'Integridade na chegada');
   L.tabela(
-    [{t:'Item verificado'}, {t:'Sim', align:'center'}, {t:'Não', align:'center'}, {t:'N/A', align:'center'}],
-    [111, 23, 23, 23],
+    [{t:'Item verificado'}, {t:'Resultado', align:'center'}],
+    [138, 42],
     CHECK_ITENS.map(function(it){
+      /* #656: resposta escrita e pintada pelo SENTIDO da pergunta (vermelho = problema),
+         no lugar das três caixas de marcar, que não diziam qual resposta era a ruim */
       var v = c[it.k] || '';
-      return [it.label, {cb: v === 'sim'}, {cb: v === 'nao'}, {cb: v === 'na'}];
-    })
+      return [it.label, { txt: ({sim:'Sim', nao:'Não', na:'N/A'})[v] || '—', align:'center',
+                          cor: ({bom:LV_COR.ok, prob:LV_COR.cr})[snSentido(it, v)] || LV_COR.texto }];
+    }),
+    { statusCol:1 }
   );
 
-  L.banda('Observações e avarias');
+  L.h1(++n, 'Observações e avarias');
   L.caixa(state.avarias || '—', { altMin:12 });
   L.p('Acessórios / itens que acompanham:', { bold:true, size:7.5, gap:1 });
   L.caixa(state.acessorios || '—', { altMin:10 });
 
-  L.banda('Registro fotográfico');
+  L.h1(++n, 'Registro fotográfico');
   L.figuras(fotos, { vazio:'Nenhuma foto registrada na chegada.' });
 
-  L.banda('Assinaturas');
+  L.h1(++n, 'Assinaturas');
   L.assinaturas([
     { nome:id.tecnico || '', papel:'Responsável pelo recebimento' },
     { nome:'',               papel:'Cliente / transportador' }
