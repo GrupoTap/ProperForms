@@ -760,6 +760,10 @@ form_generica.html — 27/07/2026 — OS GENÉRICA: construtor de OS em campo (P
   .chip:active{transform:scale(.96)}
   .chip.on{background:var(--brand);border-color:var(--brand);color:#111}
   .chip.no.on{background:var(--red);border-color:var(--red);color:#fff}
+  /* #656: a cor do Sim/Não segue o sentido da pergunta (snSentido) */
+    .chip.on.sn-bom{background:var(--green);border-color:var(--green);color:#07240f}
+    .chip.on.sn-prob{background:var(--red);border-color:var(--red);color:#2a0a0a}
+    .chip.on.sn-fato{background:var(--accent);border-color:var(--accent);color:#fff}
   .chip.na.on{background:var(--muted);border-color:var(--muted);color:#111}
   .termo-txt{background:var(--elev);border:1px solid var(--border);border-radius:10px;
     padding:12px;font-size:13px;line-height:1.5;color:#cbd5e1;margin-bottom:6px}
@@ -2469,7 +2473,7 @@ function addBlock(tipo, d, restoring){
   }
   if(!el) return null;
   document.getElementById('stack').appendChild(el);
-  if(tipo==='pr'){ pintarChips(el); autoGrowEl(q(el,'.b-perg')); }
+  if(tipo==='pr'){ if (d.prob) el.setAttribute('data-prob', d.prob); pintarChips(el); autoGrowEl(q(el,'.b-perg')); }   // #656: data-prob antes de pintar
   if(tipo==='sig' && !restoring) addSigSlot(q(el,'.sig-list'), null);
   refreshEmpty();
   if(!restoring){
@@ -2490,11 +2494,32 @@ function setResp(btn, v){
   pintarChips(btn.closest('.blk'));
   scheduleSave();
 }
+/* ProperCare-backlog#656 — a cor segue o SENTIDO da pergunta, nunca a palavra.
+   Toda pergunta Sim/Não de estado declara a resposta-problema em `p`:
+   'sim' = o Sim é o problema; ausente = o Não é o problema; '-' = fato/registro (sem cor). */
+function snSentido(it, v){
+  if (v !== 'sim' && v !== 'nao') return '';
+  var p = (it && it.p) || 'nao';
+  if (p === '-') return 'fato';
+  return v === p ? 'prob' : 'bom';
+}
+function snCls(it, v){ var s = snSentido(it, v); return s ? (' sn-' + s) : ''; }
+/* #656: pergunta criada no bloco "pr" — a resposta é texto; `prob` do bloco diz qual é o problema */
+function prSentido(prob, resposta){
+  var l = String(resposta == null ? '' : resposta).trim().toLowerCase();
+  var v = (l === 'sim') ? 'sim' : ((l === 'não' || l === 'nao') ? 'nao' : '');
+  return snSentido({ p: prob || '' }, v);
+}
 function pintarChips(el){
   if(!el) return;
   var inp = el.querySelector('.b-resp'); if(!inp) return;
   var v = inp.value.trim();
-  el.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c.textContent.trim() === v); });
+  var prob = el.getAttribute('data-prob') || '';
+  el.querySelectorAll('.chip').forEach(function(c){
+    var on = c.textContent.trim() === v, sen = on ? prSentido(prob, v) : '';
+    c.classList.toggle('on', on);
+    c.classList.toggle('sn-bom', sen === 'bom'); c.classList.toggle('sn-prob', sen === 'prob');   // #656
+  });
 }
 function autoGrowEl(t){ if(!t) return; t.style.height='auto'; t.style.height=(t.scrollHeight||34)+'px'; }
 // Etapa B — abre o formulário cadastrado em outra aba, vinculado à OS (sem tarefa_id)
@@ -3001,7 +3026,9 @@ function captura(){
     if(tipo==='obs'){
       state.blocos.push({ uid:uid, tipo:'obs', texto:q(el,'.b-obs').value });
     } else if(tipo==='pr'){
-      state.blocos.push({ uid:uid, tipo:'pr', pergunta:q(el,'.b-perg').value, resposta:q(el,'.b-resp').value });
+      var _pr = { uid:uid, tipo:'pr', pergunta:q(el,'.b-perg').value, resposta:q(el,'.b-resp').value };
+      if (el.getAttribute('data-prob')) _pr.prob = el.getAttribute('data-prob');   // #656
+      state.blocos.push(_pr);
     } else if(tipo==='med'){
       state.blocos.push({ uid:uid, tipo:'med', grandeza:q(el,'.b-grand').value, valor:q(el,'.b-val').value,
         unidade:q(el,'.b-unid').value, unidadeOutra:q(el,'.b-unid-outra').value });
@@ -3451,11 +3478,12 @@ function unidLabel(b){ return b.unidade==='outra' ? (b.unidadeOutra||'') : (b.un
 function tpData(d){ d=String(d||'').trim(); var m=d.match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?(m[3]+'/'+m[2]+'/'+m[1]):d; }
 function tpOu(v, alt){ v=String(v==null?'':v).trim(); return v ? esc(v) : (alt||'<span class="tp-nd">—</span>'); }
 // Resposta Sim/Não/N.A. vira selo colorido; qualquer outro texto sai como está.
-function tpResposta(v){
+function tpResposta(v, prob){
   var t=String(v||'').trim(); if(!t) return '<span class="tp-nd">—</span>';
   var l=t.toLowerCase();
-  if(l==='sim') return '<span class="tp-sim">SIM</span>';
-  if(l==='não'||l==='nao') return '<span class="tp-nao">NÃO</span>';
+  var cls = ({bom:'tp-sim', prob:'tp-nao'})[prSentido(prob, t)] || '';   // #656: a cor segue o sentido
+  if(l==='sim') return '<span class="'+cls+'">SIM</span>';
+  if(l==='não'||l==='nao') return '<span class="'+cls+'">NÃO</span>';
   if(l==='n.a.'||l==='na'||l==='n/a') return '<span class="tp-nd">N.A.</span>';
   return esc(t);
 }
@@ -3532,7 +3560,7 @@ function tpMontarFluxo(photosByKey){
     return arr.map(function(b){
       var p=String(b.pergunta||'').trim();
       if(tiraPrefixo) p=p.replace(ENTREGUE,'').replace(/\?\s*$/,'').trim();
-      return '<tr><td>'+tpOu(p)+'</td><td class="resp">'+tpResposta(b.resposta)+'</td></tr>';
+      return '<tr><td>'+tpOu(p)+'</td><td class="resp">'+tpResposta(b.resposta, b.prob)+'</td></tr>';
     });
   }
   if(verif.length){
@@ -3956,13 +3984,13 @@ const SEED_RECOLHIMENTO = [
   { tipo:'foto', legenda:'Painel / horímetro no momento da retirada' },
   { tipo:'foto', legenda:'Máquina carregada para o transporte' },
 
-  { tipo:'pr', pergunta:'Carenagem / gabinete sem danos aparentes?' },
+  { tipo:'pr', pergunta:'Há danos aparentes na carenagem/gabinete?', prob:'sim' },   // #656: prob = a resposta-problema
   { tipo:'pr', pergunta:'Placa de identificação legível?' },
-  { tipo:'pr', pergunta:'Máquina completa (sem faltar componentes)?' },
-  { tipo:'pr', pergunta:'Sem vazamento de óleo?' },
-  { tipo:'pr', pergunta:'Painel / comando sem alarme ativo na retirada?' },
-  { tipo:'pr', pergunta:'Sem sinal de uso fora das condições combinadas (ambiente agressivo, sobrecarga, intervenção de terceiros)?' },
-  { tipo:'pr', pergunta:'Avarias ou faltas encontradas na retirada? (descreva na resposta e fotografe)' },
+  { tipo:'pr', pergunta:'Máquina completa, com todos os componentes?' },
+  { tipo:'pr', pergunta:'Há vazamento de óleo?', prob:'sim' },
+  { tipo:'pr', pergunta:'Painel/comando com alarme ativo na retirada?', prob:'sim' },
+  { tipo:'pr', pergunta:'Há sinal de uso fora das condições combinadas (ambiente agressivo, sobrecarga, intervenção de terceiros)?', prob:'sim' },
+  { tipo:'pr', pergunta:'Há avarias ou faltas na retirada? (descreva na resposta e fotografe)', prob:'sim' },
 
   { tipo:'pr', pergunta:'Devolvido: mangueira / conexão de ar?' },
   { tipo:'pr', pergunta:'Devolvido: cabo de alimentação / plugue?' },
@@ -4521,7 +4549,7 @@ Laudo.prototype.tabela = function(cols, larguras, linhas, opt){
         x2 += wCel; continue;
       }
       var cor = (cc && typeof cc === 'object' && cc.cor) ? cc.cor : this.C.texto;
-      if (opt.statusCol === k){
+      if (opt.statusCol === k && !(cc && typeof cc === 'object' && cc.cor)){   // #656: cor explícita (sentido da pergunta) vence a palavra
         var v = String((cc && typeof cc === 'object') ? cc.txt : cc || '');
         if (/cr[íi]tic|reprov|n[ãa]o conforme|^n[ãa]o$/i.test(v)) cor = this.C.cr;
         else if (/aten|parcial|ressalva|regular/i.test(v)) cor = this.C.at;
@@ -4913,14 +4941,14 @@ function lvDocRecolhimento(photosByKey){
   if (verificacoes.length){
     L.h1(++n, 'Conferência na retirada');
     L.tabela([{t:'Verificação'}, {t:'Resposta', align:'center'}], [140, 40],
-      verificacoes.map(function(b){ return [b.pergunta || '—', {txt:lvRespTexto(b.resposta), align:'center'}]; }), { statusCol:1 });
+      verificacoes.map(function(b){ return [b.pergunta || '—', {txt:lvRespTexto(b.resposta), align:'center', cor:lvRespCor(b)}]; }), { statusCol:1 });
   }
   if (itensDevolvidos.length){
     L.h1(++n, 'Itens devolvidos com a máquina');
     L.tabela([{t:'Item'}, {t:'Devolvido', align:'center'}], [140, 40],
       itensDevolvidos.map(function(b){
         var lab = String(b.pergunta || '').replace(DEVOLVIDO, '').replace(/\?\s*$/, '').trim();
-        return [lab || '—', {txt:lvRespTexto(b.resposta), align:'center'}];
+        return [lab || '—', {txt:lvRespTexto(b.resposta), align:'center', cor:lvRespCor(b)}];
       }), { statusCol:1 });
   }
   if (meds.length){
@@ -4979,6 +5007,8 @@ function lvDocRecolhimento(photosByKey){
   L.fecharRodapes();
   return doc;
 }
+/* #656: cor da resposta pelo SENTIDO da pergunta; texto livre segue a cor da palavra (statusCol) */
+function lvRespCor(b){ return ({bom:LV_COR.ok, prob:LV_COR.cr})[prSentido(b && b.prob, b && b.resposta)] || null; }
 function lvRespTexto(v){
   var t = String(v == null ? '' : v).trim();
   if (!t) return '—';

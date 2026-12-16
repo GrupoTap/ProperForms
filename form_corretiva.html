@@ -4774,30 +4774,35 @@ function lvDocCorretiva(photosByKey){
   var doc = lvNovoDoc('Laudo de visita corretiva', 'Atendimento técnico em campo · compressores');
   var L = new Laudo(doc, { titulo:'Laudo de Visita Corretiva', tecnico:i.tecnico || '—', data:lvData(at.data) }, {
     cabecalho: function(L, primeira){
-      return lvCabTresCelulas(L, primeira, {
+      return lvCabMarca(L, primeira, {   // #656 (D3): cabeçalho padrão
+        marca:'PROPERCARE · PROPER COMPRESSORES',
+        subtitulo:'Laudo de visita corretiva',
         titulo:'Laudo de visita corretiva',
-        subtitulo:'Atendimento técnico em campo · compressores',
-        marca:'ProperCare · Proper Compressores',
-        img: (typeof LOGO_DATAURL !== 'undefined') ? LOGO_DATAURL : null,
-        dir:'OS ' + (i.os || '—') + ' · ' + (i.cliente || '—'),
-        campos:[
-          ['OS Nº', i.os], ['Data:', dataHora], ['Cliente:', i.cliente],
-          ['Equipamento:', i.equipamento], ['Técnico:', i.tecnico]
-        ]
+        ref:'OS ' + (i.os || '—'),
+        dir:(i.cliente || '—'),
+        img:(typeof LOGO_DATAURL !== 'undefined') ? LOGO_DATAURL : null
       });
     },
     rodapeEsq:'propercompressores.com.br · Laudo de Visita Corretiva · documento gerado automaticamente',
     rodapeEsq2:'Responsável técnico: ' + (i.tecnico || '—')
   });
 
+  var n = 0;   // #656 (D3): seções numeradas e faixa preta, como no padrão
+  L.h1(++n, 'Identificação');
+  L.kv([
+    ['OS Nº', i.os], ['Data / hora', dataHora],
+    ['Cliente', i.cliente], ['Técnico', i.tecnico],
+    ['Equipamento', i.equipamento]
+  ], { pularVazio:false, kw:44 });
+
   if(!corxOmit('motivo')){   // CORX_V1 (30/10)
-  L.banda('Motivo do chamado', { cor:LV_COR.ambar });
+  L.h1(++n, 'Motivo do chamado');
   L.p(motivos.length ? motivos.join(' · ') : '—', { size:8 });
   if (state.motivoOutro) L.caixa(state.motivoOutro, { altMin:9 });
   }
 
   if(!corxOmit('maquina')){   // CORX_V1 (30/10)
-  L.banda('Dados da máquina', { cor:LV_COR.escuro });
+  L.h1(++n, 'Dados da máquina');
   L.kv([
     ['Horímetro total',   mq.horimetro ? (mq.horimetro + ' h') : '—'],
     ['Regime de trabalho', resumoRegime(mq.regimeData)]
@@ -4805,7 +4810,7 @@ function lvDocCorretiva(photosByKey){
   }
 
   if(!corxOmit('parametros')){   // CORX_V1 (30/10)
-  L.banda('Parâmetros de funcionamento', { cor:LV_COR.azul });
+  L.h1(++n, 'Parâmetros de funcionamento');
   L.tabela(
     [{t:'Parâmetro'}, {t:'Fase A / A-B', align:'center'}, {t:'Fase B / B-C', align:'center'}, {t:'Fase C / C-A', align:'center'}],
     [78, 34, 34, 34],
@@ -4820,7 +4825,7 @@ function lvDocCorretiva(photosByKey){
   }
 
   if(!corxOmit('protecoes')){   // CORX_V1 (30/10)
-  L.banda('Proteções e óleo', { cor:LV_COR.escuro });
+  L.h1(++n, 'Proteções e óleo');
   var SN = [{v:'sim',lab:'Sim'},{v:'nao',lab:'Não'},{v:'na',lab:'N/A'}];
   L.tabela(
     [{t:'Verificação'}, {t:'Sim', align:'center'}, {t:'Não', align:'center'}, {t:'N/A', align:'center'}],
@@ -4834,7 +4839,7 @@ function lvDocCorretiva(photosByKey){
   }
 
   if(!corxOmit('diagnostico')){   // CORX_V1 (30/10)
-  L.banda('Diagnóstico', { cor:LV_COR.azul });
+  L.h1(++n, 'Diagnóstico');
   L.p('Causa-raiz provável:', { bold:true, size:7.5, gap:1 });   L.caixa(dg.causa || '—', { altMin:12 });
   L.p('Ações corretivas tomadas:', { bold:true, size:7.5, gap:1 }); L.caixa(dg.acoes || '—', { altMin:12 });
   L.p('Pendências (peça / ferramental):', { bold:true, size:7.5, gap:1 }); L.caixa(dg.pendencias || '—', { altMin:9 });
@@ -4851,11 +4856,11 @@ function lvDocCorretiva(photosByKey){
     }
   }
   if (fotos.length || !corxOmit('fotos')){   // CORX_V1 (30/10)
-  L.banda('Registro fotográfico', { cor:LV_COR.escuro });
+  L.h1(++n, 'Registro fotográfico');
   L.figuras(fotos, { vazio:'Sem fotos anexadas nesta visita.' });
   }
 
-  L.banda('Assinaturas', { cor:LV_COR.escuro });
+  L.h1(++n, 'Assinaturas');
   L.assinaturas([
     Object.assign({ papel:'Técnico responsável' },      a.tecnico || {}),
     Object.assign({ papel:'Responsável pelo cliente' }, a.responsavel || {})

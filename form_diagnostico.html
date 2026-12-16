@@ -598,6 +598,9 @@
   .pills button:active{background:var(--elev);border-color:#4a5b72}
   .pills button.on{border-color:var(--brand);background:var(--elev);color:var(--text);
        font-weight:700;box-shadow:inset 0 0 0 1px var(--brand)}
+  /* #656: a cor do Sim/Não segue o sentido da pergunta (snSentido) */
+  .pills button.on.sn-bom{border-color:#22c55e;background:#0e3d24;color:#6ee7a0;box-shadow:inset 0 0 0 1px #22c55e}
+  .pills button.on.sn-prob{border-color:#ef4444;background:#3d1414;color:#fca5a5;box-shadow:inset 0 0 0 1px #ef4444}
   /* Rótulo longo (>14 car.) vira UMA POR LINHA, alinhada à esquerda e com
      marcador de rádio — some de vez a aparência de "texto grifado" e fica
      explícito que é escolha única. A classe .col é decidida em pills(). */
@@ -1628,7 +1631,7 @@ const TESTES = {
                 ref:'passagem de ar livre; limpar de fora para dentro, escova não-metálica',
                 met:'Inspeção visual com lanterna, pelos dois lados',
                 fonte:'SZ-3040 p.47 · SZ-5000 p.19 · TEC p.21'},
-  recirc:      {lab:'Recirculação de ar quente na sala', tipo:'sn',
+  recirc:      {lab:'Há recirculação de ar quente na sala?', tipo:'sn', p:'sim',   // #656: o Sim é o problema (a regra c_ambiente segue igual)
                 ref:'não é permitida — eleva a temperatura e desliga por proteção',
                 met:'Verificar se a saída do resfriador realimenta a admissão / falta de duto',
                 fonte:'TEC p.5'},
@@ -2475,7 +2478,7 @@ Laudo.prototype.tabela = function(cols, larguras, linhas, opt){
       var cor = COR.texto;
       if (opt.statusCol === k){
         var v = String(cel[k]||'');
-        if (/cr[íi]tico/i.test(v)) cor = COR.cr;
+        if (/cr[íi]tico|^problema$/i.test(v)) cor = COR.cr;   // #656: 'Problema' = resposta-problema de pergunta Sim/Não
         else if (/aten/i.test(v))  cor = COR.at;
         else if (/^ok/i.test(v) || /conforme/i.test(v)) cor = COR.ok;
       }
@@ -2689,6 +2692,16 @@ function placar(){
     return { causaId:h.c, causa:CAUSAS[h.c], pontos:pontos, status:st, prova:prova, falta:falta };
   }).sort(function(a,b){ return b.pontos - a.pontos; });
 }
+/* ProperCare-backlog#656 — a cor segue o SENTIDO da pergunta, nunca a palavra.
+   Toda pergunta Sim/Não de estado declara a resposta-problema em `p`:
+   'sim' = o Sim é o problema; ausente = o Não é o problema; '-' = fato/registro (sem cor). */
+function snSentido(it, v){
+  if (v !== 'sim' && v !== 'nao') return '';
+  var p = (it && it.p) || 'nao';
+  if (p === '-') return 'fato';
+  return v === p ? 'prob' : 'bom';
+}
+function snCls(it, v){ var s = snSentido(it, v); return s ? (' sn-' + s) : ''; }
 function rotuloResp(tid){
   var t = TESTES[tid], v = state.resp[tid];
   if (v===undefined || v==='') return '—';
@@ -2794,7 +2807,7 @@ function testeHtml(tid){
     h += '<div class="med"><input type="number" step="any" inputmode="decimal" id="in_'+tid+'" value="'+esc(v)+'" '
        + 'oninput="setResp(\''+tid+'\', this.value)" placeholder="valor"><span class="u">'+esc(t.un||'')+'</span></div>';
   } else if (t.tipo==='sn'){
-    h += pills('t:'+tid, ['sim','nao','na'], v, ['Sim','Não','N.A.']);
+    h += pills('t:'+tid, ['sim','nao','na'], v, ['Sim','Não','N.A.']).replace('class="on"', 'class="on' + snCls(t, v) + '"');   // #656
   } else {
     h += pills('t:'+tid, t.opts, v);
   }
@@ -3213,7 +3226,8 @@ async function buildPdfBase64(){
     L.tabela(['Parâmetro','Resultado','Referência / limite','Método','Status'],
       [46,24,46,44,20],
       medidos.map(function(k){
-        return [TESTES[k].lab, rotuloResp(k), TESTES[k].ref, TESTES[k].met, statusMedicao(k, state.resp[k]) || '—'];
+        var sn = (TESTES[k].tipo === 'sn') ? ({bom:'OK', prob:'Problema'})[snSentido(TESTES[k], state.resp[k])] : '';   // #656
+        return [TESTES[k].lab, rotuloResp(k), TESTES[k].ref, TESTES[k].met, statusMedicao(k, state.resp[k]) || sn || '—'];
       }), {statusCol:4});
     var pend = (s ? s.testes : []).filter(function(k){ return state.resp[k]===undefined || state.resp[k]===''; });
     if (pend.length){
