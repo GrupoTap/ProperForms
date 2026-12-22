@@ -1305,7 +1305,7 @@ function f5NaFila(){ return !!(_osId && window.PS); }
 function draftKeyFor(osId, tarefaId){ return 'form05::' + osId + '::' + (tarefaId || ''); }
 function ensureDraftId(){ if(!_draftId && _osId) _draftId = draftKeyFor(_osId, _tarefaId); return _draftId; }
 function f5Ler(){ return { dias:val('f_dias'), valor:val('f_valor'), resp:val('f_resp'),
-  cliente:val('f_cliente'), cnpj:val('f_cnpj'), equip:val('f_equip'), serie:val('f_serie') }; }   // #528: os digitados à mão também
+  cliente:f5CliMao(), cnpj:val('f_cnpj'), equip:val('f_equip'), serie:val('f_serie') }; }   // #528: os digitados à mão também
 async function limparInstanciasConcluidas(){
   try{
     var ds = await PS.listDrafts();
@@ -1336,6 +1336,7 @@ async function restoreDraft(){
   ['dias','valor','resp','cliente','cnpj','equip','serie'].forEach(function(k){ var el = document.getElementById('f_' + k); if(el && st[k] != null && st[k] !== '') el.value = st[k]; });
   _sending = (d.status === 'sending');
   if(_sending){ _f5Campos = st; _sent = true; if(d.pdfName) _pdfName = d.pdfName; }
+  else if(!_f5Lendo && !_f5Manual){ f5MostrarManual(); f5AvisoManual(); }   // #528: a OS foi lida antes de o rascunho voltar
   return true;
 }
 // ── Gerar pela fila: o PDF é montado AGORA (é o termo); os envios ficam guardados ──
@@ -1383,11 +1384,17 @@ function f5MostrarTelaFinal(){
 // ⬇️ Baixar PDF depois de reabrir a página: o termo é refeito com os mesmos campos
 async function f5BaixarRefeito(){
   var c = _f5Campos || f5Ler();
-  // #528: envio guardado antes desta versão não tem a identificação ⇒ só refaz com os dados da OS lidos
+  // #528: envio guardado antes desta versão não tem a identificação ⇒ só refaz com a OS lida; o que a OS
+  // não tem (ex.: sem máquina vinculada) sai escrito no PDF, em vez de prender aqui
   if(!c.ident){
     pgpEsperaLonga('⏳ Buscando os dados da OS…');
-    try{ if(_f5Lendo) await _f5Lendo; if(f5Falta().length) await carregarDados(); } finally { pgpEsperaLonga(null); }
-    if(f5Falta().length){ toast('Não consegui buscar os dados da OS para refazer o PDF. Tente de novo.'); return; }
+    try{ if(_f5Lendo) await _f5Lendo; if(!state.os) await carregarDados(); } finally { pgpEsperaLonga(null); }
+    if(!state.os){ toast('Não consegui buscar os dados da OS para refazer o PDF. Tente de novo.'); return; }
+    var falta = f5Falta(), id = f5Ident();
+    if(!id.cliente) id.cliente = 'não informado na OS';
+    if(!id.equip) id.equip = 'não informado na OS';
+    c.ident = id; _f5Campos = c;
+    if(falta.length) toast('A OS está sem ' + falta.join(' e ') + ': o PDF sai com "não informado na OS".');
   }
   try{ pgpEsperaLonga('📄 Refazendo o PDF do termo…'); await pgpEnsureLibsPDF(); _pdfDoc = lvDocForm05(c.dias, c.valor, c.resp); }
   catch(e){ toast('Não consegui refazer o PDF: ' + ((e && e.message) || e)); return; }
@@ -1583,6 +1590,8 @@ function maqLabel(m){
 // Uma fonte só para a tela, o PDF e o envio: o que a OS trouxe; o que ela não trouxe, o digitado à mão.
 var _f5Lendo = null;          // a leitura da OS em curso (promessa) ou null
 var _f5Manual = false;        // os campos de digitar estão na tela
+// O cliente digitado à mão: o que só veio preenchido da URL não conta
+function f5CliMao(){ var v = val('f_cliente'); return v !== String(_clienteUrl || '').trim() ? v : ''; }
 function f5Ident(){
   if (_sending && _f5Campos && _f5Campos.ident) return _f5Campos.ident;   // termo já gerado: não muda mais
   var m = state.maquina || {}, os = state.os || {};
@@ -1596,9 +1605,13 @@ function f5Ident(){
     // OS vinculada e não lida: a data de entrada não é conhecida (hoje seria inventado)
     entrada: fmtData(os.data_abertura) || ((_osId && !state.os) ? '' : fmtData(new Date().toISOString()))
   };
-  if (_f5Manual) {
-    r.digitado = { cliente: (os.cliente_nome || os.cliente) ? '' : r.cliente, cnpj: os.cliente_cnpj ? '' : r.cnpj,
-      equipamento: (equipStr(m) || m.tag) ? '' : r.equip, serie: m.serial ? '' : r.serie };
+  if (_f5Manual) {      // só o que alguém digitou e a OS não trouxe
+    var d = {};
+    if (!(os.cliente_nome || os.cliente) && f5CliMao()) d.cliente = r.cliente;
+    if (!os.cliente_cnpj && r.cnpj) d.cnpj = r.cnpj;
+    if (!(equipStr(m) || m.tag) && r.equip) d.equipamento = r.equip;
+    if (!m.serial && r.serie) d.serie = r.serie;
+    if (Object.keys(d).length) r.digitado = d;
   }
   return r;
 }
@@ -1613,17 +1626,30 @@ function f5Falta(){
   if (!i.equip) f.push('equipamento');
   return f;
 }
-// Mostra os campos só quando a OS não trouxe o cliente ou a máquina; cada um só se falta
+// Mostra os campos quando a OS não trouxe o cliente ou a máquina, ou quando já há algo digitado num dado que
+// ela não trouxe (o digitado nunca some calado); cada campo só aparece se a OS não trouxe o dado
 function f5MostrarManual(){
   var m = state.maquina || {}, os = state.os || {}, cx = document.getElementById('f5Manual');
   var semCli = !(os.cliente_nome || os.cliente), semMaq = !(equipStr(m) || m.tag);
-  _f5Manual = !!_osId && (semMaq || (semCli && !_clienteUrl));
+  var digitou = (semCli && f5CliMao()) || (!os.cliente_cnpj && val('f_cnpj')) || (!m.serial && val('f_serie'));
+  _f5Manual = !!_osId && !!(semMaq || (semCli && !_clienteUrl) || digitou);
   if (cx) cx.style.display = _f5Manual ? '' : 'none';
   if (!_f5Manual) return;
   function ver(id, sim){ var e = document.getElementById(id); if (e) e.style.display = sim ? '' : 'none'; }
   ver('f5MCliente', semCli); ver('f5MCnpj', !os.cliente_cnpj); ver('f5MEquip', semMaq); ver('f5MSerie', !m.serial);
   var c = document.getElementById('f_cliente');
   if (c && semCli && !c.value) c.value = _clienteUrl;
+}
+// A OS veio, mas sem algum dado dos campos à mão: diz o que falta
+function f5AvisoManual(){
+  if (!_f5Manual) return;
+  var m = state.maquina || {}, os = state.os || {}, f = [];
+  if (!(os.cliente_nome || os.cliente)) f.push('cliente');
+  if (!os.cliente_cnpj) f.push('CNPJ');
+  if (!(equipStr(m) || m.tag)) f.push('equipamento');
+  if (!m.serial) f.push('série');
+  document.getElementById('dadosBox').insertAdjacentHTML('beforeend',
+    '<div class="dado"><span class="k">⚠ A OS não trouxe: ' + f.join(', ') + '</span><span class="v">Vale o que estiver nos campos abaixo.</span></div>');
 }
 // "Gerar" com OS: espera a leitura em curso e só segue com cliente e equipamento
 async function f5DadosProntos(){
@@ -1721,10 +1747,7 @@ async function _carregarDadosOS(){
       '<div class="dado"><span class="k">⚠ Não consegui buscar os dados da OS</span>' +
       '<span class="v">' + escHtml(window._erroBoot) + '</span></div>' +
       '<div class="dado"><span class="k"></span><span class="v">Busque de novo ou preencha os campos abaixo.</span></div>');
-  } else if (_f5Manual) {   // #528: a OS veio, mas sem o cliente ou sem a máquina
-    document.getElementById('dadosBox').insertAdjacentHTML('beforeend',
-      '<div class="dado"><span class="k">⚠ A OS está sem ' + (f5Falta().join(' e ') || 'a máquina') + '</span><span class="v">Preencha abaixo.</span></div>');
-  }
+  } else f5AvisoManual();   // #528
 }
 
 // ── Geração do PDF (jsPDF) ────────────────────────────────────────────────────
