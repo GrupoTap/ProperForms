@@ -1574,11 +1574,12 @@ window.VAGAS = (function(){
     var n = notaVazao();
     return h + '<div class="vg-nt ' + n.c + '" id="vgVazaoNota">' + esc(n.t) + '</div></div>';
   }
+  function htmlMeds(){ return (O.medTitulo === false ? '' : '<h2>📏 Medições</h2>') + O.med.map(htmlMed).join(''); }
   function pintarMed(){
     var h = O && O.med && O.med.length ? $(O.medHost || 'vagasMed') : null; if(!h) return;
-    var html = (O.medTitulo === false ? '' : '<h2>📏 Medições</h2>') + O.med.map(htmlMed).join('');
-    if(h.contains(document.activeElement) && h._ok) return;   // quem está digitando não perde o cursor
-    h.className = (O.medTitulo === false ? 'vg-solta' : 'vg-card'); h.innerHTML = html; h._ok = 1;
+    var html = htmlMeds(); if(h._h === html) return;   // nada mudou: o botão debaixo do dedo não sai do lugar
+    if(h.contains(document.activeElement) && h._h) return;   // quem está digitando não perde o cursor
+    h.className = (O.medTitulo === false ? 'vg-solta' : 'vg-card'); h.innerHTML = html; h._h = html;
   }
 
   // ── pintura das vagas ──
@@ -1679,7 +1680,7 @@ window.VAGAS = (function(){
   function digitou(e){
     var t = e.target; if(!t || !t.getAttribute) return;
     var m = t.getAttribute('data-vg-m'), mo = t.getAttribute('data-vg-mo'), pn = t.getAttribute('data-vg-pn');
-    if(m){ var p = m.split('.'); md(p[0])[p[1]] = t.value; if(p[0] === 'vazao' && $('vgVazaoNota')){ var n = notaVazao(); $('vgVazaoNota').textContent = n.t; $('vgVazaoNota').className = 'vg-nt ' + n.c; } }
+    if(m){ var p = m.split('.'); md(p[0])[p[1]] = t.value; if(p[0] === 'vazao' && $('vgVazaoNota')){ var n = notaVazao(); $('vgVazaoNota').textContent = n.t; $('vgVazaoNota').className = 'vg-nt ' + n.c; } var hm = $(O.medHost || 'vagasMed'); if(hm) hm._h = htmlMeds(); }
     else if(mo){ D.motivos[mo] = t.value; pintarFolha(); }
     else if(pn){ D.pares.forEach(function(x){ if(x.uid === pn) x.nome = t.value; }); pintarVagas(); }
     else return;
