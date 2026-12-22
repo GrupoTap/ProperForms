@@ -1566,8 +1566,8 @@ window.VAGAS = (function(){
       '<button type="button" class="vg-nm' + (m.nao_medido ? ' on' : '') + '" data-vg-nm="' + g + '">Não medido</button></div>';
     if(m.nao_medido) return h + '<input type="text" class="vg-tx" data-vg-m="' + g + '.motivo" value="' + esc(m.motivo || '') + '" placeholder="Por quê?" autocomplete="off"></div>';
     if(g !== 'vazao') return h + '<div class="vg-g3">' + G.campos.map(function(c){ return campo(g, c[0], c[1], G.un, m[c[0]]); }).join('') + '</div></div>';
-    h += '<div class="vg-g2">' + [['medidor','Medidor de vazão','até 300 pcm'],['enchimento','Encher reservatório','acima de 300 pcm']].map(function(x){
-      return '<button type="button" class="vg-op' + (m.metodo === x[0] ? ' on' : '') + '" data-vg-met="' + x[0] + '">' + x[1] + '<small>' + x[2] + '</small></button>'; }).join('') + '</div>';
+    h += '<div class="vg-g2">' + [['medidor','Medidor (até 300 pcm)'],['enchimento','Reservatório (acima de 300 pcm)']].map(function(x){
+      return '<button type="button" class="vg-op' + (m.metodo === x[0] ? ' on' : '') + '" data-vg-met="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     if(m.metodo === 'medidor') h += campo('vazao', 'valor', 'Vazão lida', 'pcm', m.valor);
     if(m.metodo === 'enchimento') h += '<div class="vg-g2">' + ENCH.slice(0, 3).map(function(c){ return campo('vazao', c[0], c[1], c[2], m[c[0]]); }).join('') +
       '<div class="vg-g2 vg-tp">' + campo('vazao', 'tempo_min', 'Tempo', 'min', m.tempo_min) + campo('vazao', 'tempo_seg', '\u00a0', 's', m.tempo_seg) + '</div></div>';
@@ -1765,7 +1765,7 @@ window.VAGAS = (function(){
     '.vg-g2,.vg-g3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.vg-g3{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}.vg-tp{margin:0;gap:4px}' +
     '.vg-b,.vg-op,.vg-add,.vg-nm,.vg-at button{min-height:46px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--elev,var(--bg-section,#243349));color:inherit;font:700 14px/1.2 inherit;font-family:inherit;cursor:pointer;padding:8px}' +
     '.vg-b:active,.vg-op:active,.vg-add:active,.vg-nm:active,.vg-at button:active,.vg-x:active{opacity:.7;transform:scale(.98)}' +
-    '.vg-op small{display:block;font-weight:400;font-size:12px;margin-top:2px}.vg-op.on,.vg-nm.on{border-color:var(--brand,#f58220);box-shadow:inset 0 0 0 1px var(--brand,#f58220)}' +
+    '.vg-op.on,.vg-nm.on{border-color:var(--brand,#f58220);box-shadow:inset 0 0 0 1px var(--brand,#f58220)}' +
     '.vg-add{width:100%;margin-top:10px;border-style:dashed;border-color:var(--brand,#f58220)}.vg-nm{min-height:40px;font-size:12.5px;font-weight:600}' +
     '.vg-go{background:#16a34a;border-color:#16a34a;color:#fff}.vg-go:disabled{opacity:.4}' +
     '.vg-lk{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;font-size:12.5px;padding:10px 6px;cursor:pointer}' +
