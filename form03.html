@@ -1582,9 +1582,9 @@ window.VAGAS = (function(){
   }
 
   // ── pintura das vagas ──
-  function htmlVaga(v){
+  function htmlVaga(v, naPergunta){
     var fs = fotosDe(v.k), mt = motivoDe(v.k), est = fs.length ? 'ok' : (mt ? 'mot' : (v.obrig ? 'obr' : ''));
-    return '<div class="vg-r"><b>' + esc(v.rot) + '</b><span class="vg-s ' + est + '">' + (fs.length ? '✓ ' + (fs.length > 1 ? fs.length + ' fotos' : 'foto') : mt ? 'sem foto' : v.obrig ? 'obrigatória' : 'opcional') + '</span></div>' +
+    return '<div class="vg-r"><b>' + esc(naPergunta ? 'Foto da falha' : v.rot) + '</b><span class="vg-s ' + est + '">' + (fs.length ? '✓ ' + (fs.length > 1 ? fs.length + ' fotos' : 'foto') : mt ? 'sem foto' : v.obrig ? 'obrigatória' : 'opcional') + '</span></div>' +
       (v.dica ? '<div class="vg-d">' + esc(v.dica) + '</div>' : '') +
       (mt && !fs.length ? '<div class="vg-d">Não foi possível: ' + esc(mt) + ' <button type="button" class="vg-lk no-print" data-vg-lm="' + esc(v.k) + '">desfazer</button></div>' : '') +
       (fs.length ? '<div class="vg-fs">' + fs.map(function(f){ return '<span class="vg-f"><img alt="" class="' + (f.ok ? 'ok' : '') + '" src="' + esc(f.dataUrl) + '"><button type="button" class="vg-x no-print" aria-label="Apagar esta foto" data-vg-x="' + esc(v.k) + '" data-u="' + esc(f.uid) + '">✕</button></span>'; }).join('') + '</div>' : '') +
@@ -1600,7 +1600,7 @@ window.VAGAS = (function(){
       dentro[v.k] = 1;
       var el = a.querySelector(':scope > [data-vg-in]');
       if(!el){ el = document.createElement('div'); el.className = 'vg-v vg-in'; a.appendChild(el); }
-      el.setAttribute('data-vg-in', v.k); porHtml(el, htmlVaga(v));
+      el.setAttribute('data-vg-in', v.k); porHtml(el, htmlVaga(v, true));
     });
     [].slice.call(document.querySelectorAll('[data-vg-in]')).forEach(function(e){ if(!dentro[e.getAttribute('data-vg-in')]) e.remove(); });
     // 2) o cartão
@@ -7108,7 +7108,7 @@ function f3Falhas(){
   var l = [];
   SC.secoes.forEach(function(s){ s.itens.forEach(function(it){
     if((it.c !== 'sn' && it.c !== 'snnt') || _itemFora(it) || snSentido(it, state.itens[it.k]) !== 'prob') return;
-    l.push({ k:'falha.' + it.k, rot:'Falha: ' + it.label, pergunta:it.label, resposta:state.itens[it.k] === 'sim' ? 'Sim' : 'Não', grupo:'Falhas', obrig:true,
+    l.push({ k:'falha.' + it.k, rot:'Falha: ' + it.label + (state.itens[it.k] === 'sim' ? ' — Sim' : ' — Não'), pergunta:it.label, resposta:state.itens[it.k] === 'sim' ? 'Sim' : 'Não', grupo:'Falhas', obrig:true,
       ancora:function(){ var p = document.querySelector('.pills[data-k="' + it.k + '"]'); return p ? p.closest('.item') : null; } });
   }); });
   return l;
