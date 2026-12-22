@@ -2698,7 +2698,7 @@ window.PS = (function(){
 window.VAGAS = (function(){
   'use strict';
   var VERSAO = 'VAGAS_V1', PRE = 'vaga::', LIM_PCM = 300, PATM = 1.01325, L_POR_PE3 = 28.316847;
-  var O = null, D = novo(), F = {}, _car = null, _carDe = '', _alvo = null, _folha = null, _tmS = null, _tmR = null;
+  var O = null, D = novo(), F = {}, E = {} /* vaga → o que deu errado ao guardar */, _car = null, _carDe = '', _alvo = null, _folha = null, _tmS = null, _tmR = null;
   var P0 = {};   // as funções originais do PS
 
   function novo(){ return { motivos:{}, med:{}, pares:[] }; }
@@ -2768,7 +2768,7 @@ window.VAGAS = (function(){
   function lista(){
     var l = []; try{ l = (O && O.vagas && O.vagas()) || []; }catch(e){ nota(e, 'lista'); }
     if(O && O.pares) D.pares.forEach(function(p){
-      O.pares.lados.forEach(function(s){ l.push({ k:O.pares.id + '.' + p.uid + '.' + s[0], rot:(String(p.nome || '').trim() || O.pares.rot) + ' — ' + s[1], grupo:O.pares.grupo, obrig:true, par:p.uid, item:p.nome || '', lado:s[0] }); });
+      O.pares.lados.forEach(function(s){ l.push({ k:O.pares.id + '.' + p.uid + '.' + s[0], rot:(String(p.nome || '').trim() || O.pares.rot) + ' — ' + s[1], grupo:O.pares.grupo, momento:O.pares.momento, obrig:true, par:p.uid, item:p.nome || '', lado:s[0] }); });
     });
     return l;
   }
@@ -2800,28 +2800,39 @@ window.VAGAS = (function(){
     if(!k || !fs.length) return;
     for(var i = 0; i < fs.length; i++){
       espera(fs.length > 1 ? '📷 Processando foto ' + (i + 1) + ' de ' + fs.length + '…' : '📷 Preparando a foto…');
-      try{ await guardar(k, await comprimir(fs[i])); }catch(e){ nota(e, 'foto'); aviso('Não consegui guardar essa foto. Tente outra.'); }
+      try{ await guardar(k, await comprimir(fs[i])); }catch(e){ nota(e, 'foto'); E[k] = 'A foto não ficou guardada neste celular. Libere espaço e tire de novo.'; pintarTudo(); aviso('⚠ A foto não foi guardada.'); }
     }
     espera(null);
   }
   async function guardar(k, dataUrl){
     var v = achar(k) || { k:k, rot:k }, c = ctx(), ts = Date.now(), nome = 'vaga_' + k.replace(/[^\w]+/g, '_') + '.jpg', leg = v.rot;
-    var f = { photoId:null, uid:'f_' + fUid() + '_v' + ts, dataUrl:dataUrl, url:'', ts:ts, ok:false };
-    if(naFila()){
+    var f = { photoId:null, uid:'f_' + fUid() + '_v' + ts, dataUrl:dataUrl, url:'', ts:ts, ok:false }, fila = naFila();
+    delete E[k];
+    if(fila){
       await carregar(did());
       try{ if(typeof ensureDraftSaved === 'function') await ensureDraftSaved(); else await f5Salvar(true); }catch(e){}
       f.photoId = await PS.savePhoto({ draftId:did(), pointKey:PRE + k, caption:leg, fileName:nome, dataUrl:dataUrl, uploadStatus:'pending', uploadUrl:'', clientTs:ts });
       f.uid = 'f_' + fUid() + '_' + f.photoId;
       try{ await PS.updatePhoto(f.photoId, { fotoUid:f.uid, clientTs:ts }); }catch(e){}
     }
-    (F[k] = F[k] || []).push(f); delete D.motivos[k];
     var body = { action:'salvarFotoForm', os:c.os || c.os_id || 'SemOS', cliente:c.cliente || 'SemCliente', secao:PRE + k, legenda:leg, nomeArquivo:nome,
       base64:String(dataUrl).split(',')[1], mimeType:'image/jpeg', categoria:'foto_' + O.tipo, entity_type:O.tipo, os_id:c.os_id || '',
       maquina_id:c.maquina_id || '', maquina_label:c.maquina_label || '', createdBy:c.createdBy || '', foto_uid:f.uid, client_ts:ts };
     if(O.corpo){ try{ Object.assign(body, O.corpo()); }catch(e){} }
-    pintarTudo(); agendar();
-    if(naFila()) await PS.enqueue({ draftId:did(), kind:'salvarFotoForm', url:GAS_URL, body:body, photoId:f.photoId, label:leg });
-    else if(O.direto){ try{ await O.direto(body); f.ok = true; }catch(e){ aviso('Foto guardada na tela; o envio falhou.'); } pintarTudo(); }
+    // com OS: a foto só aparece como feita depois de gravada no aparelho E posta na fila; falhou um dos dois, a vaga volta a ficar vazia e diz por quê
+    if(fila){
+      try{ await PS.enqueue({ draftId:did(), kind:'salvarFotoForm', url:GAS_URL, body:body, photoId:f.photoId, label:leg }); }
+      catch(e){ try{ await PS.dropPhoto(f.photoId); }catch(x){} throw e; }
+    }
+    (F[k] = F[k] || []).push(f); delete D.motivos[k]; pintarTudo(); agendar();
+    if(!fila && O.direto){ f.corpo = body; await reenviar(k, f.uid); }
+  }
+  async function reenviar(k, uid){   // sem OS não há fila: a foto que não subiu fica marcada, com o botão de reenviar
+    var f = fotosDe(k).filter(function(x){ return x.uid === uid; })[0]; if(!f || !f.corpo || f.ok || f.indo) return;
+    f.indo = true; f.falhou = false; pintarTudo();
+    try{ var d = await O.direto(f.corpo); f.ok = true; f.url = (d && d.url) || ''; delete f.corpo; }
+    catch(e){ f.falhou = true; nota(e, 'envio direto'); aviso('A foto não subiu. Toque em Reenviar.'); }
+    f.indo = false; pintarTudo();
   }
   async function apagar(k, uid, btn){
     if(selado()) return;
@@ -2907,7 +2918,7 @@ window.VAGAS = (function(){
   function htmlMed(g){
     var m = md(g), G = GRUPOS[g], h = '<div class="vg-m" data-vg-g="' + g + '"><div class="vg-mt"><b>' + (g === 'vazao' ? 'Vazão (pcm)' : esc(G.rot) + ' (' + G.un + ')') + '</b>' +
       '<button type="button" class="vg-nm' + (m.nao_medido ? ' on' : '') + '" data-vg-nm="' + g + '">Não medido</button></div>';
-    if(m.nao_medido) return h + '<input type="text" class="vg-tx" data-vg-m="' + g + '.motivo" value="' + esc(m.motivo || '') + '" placeholder="Por quê?" autocomplete="off"></div>';
+    if(m.nao_medido) return h + '<input type="text" class="vg-tx" data-vg-m="' + g + '.motivo" value="' + esc(m.motivo || '') + '" placeholder="Por quê?" autocomplete="off">' + (String(m.motivo || '').trim().length < 3 ? '<div class="vg-nt al">Diga o motivo: sem ele a medição continua faltando.</div>' : '') + '</div>';
     if(g !== 'vazao') return h + '<div class="vg-g3">' + G.campos.map(function(c){ return campo(g, c[0], c[1], G.un, m[c[0]]); }).join('') + '</div></div>';
     h += '<div class="vg-g2">' + [['medidor','Medidor (até 300 pcm)'],['enchimento','Reservatório (acima de 300 pcm)']].map(function(x){
       return '<button type="button" class="vg-op' + (m.metodo === x[0] ? ' on' : '') + '" data-vg-met="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
@@ -2927,9 +2938,11 @@ window.VAGAS = (function(){
 
   // ── pintura das vagas ──
   function htmlVaga(v, naPergunta){
-    var fs = fotosDe(v.k), mt = motivoDe(v.k), est = fs.length ? 'ok' : (mt ? 'mot' : (v.obrig ? 'obr' : ''));
-    return '<div class="vg-r"><b>' + esc(naPergunta ? 'Foto da falha' : v.rot) + '</b><span class="vg-s ' + est + '">' + (fs.length ? '✓ ' + (fs.length > 1 ? fs.length + ' fotos' : 'foto') : mt ? 'sem foto' : v.obrig ? 'obrigatória' : 'opcional') + '</span></div>' +
+    var fs = fotosDe(v.k), mt = motivoDe(v.k), ruim = fs.filter(function(f){ return f.falhou; }), est = ruim.length ? 'obr' : fs.length ? 'ok' : (mt ? 'mot' : (v.obrig ? 'obr' : ''));
+    return '<div class="vg-r"><b>' + esc(naPergunta ? 'Foto da falha' : v.rot) + '</b><span class="vg-s ' + est + '">' + (ruim.length ? '⚠ não enviada' : fs.length ? '✓ ' + (fs.length > 1 ? fs.length + ' fotos' : 'foto') : mt ? 'sem foto' : v.obrig ? 'obrigatória' : 'opcional') + '</span></div>' +
       (v.dica ? '<div class="vg-d">' + esc(v.dica) + '</div>' : '') +
+      (E[v.k] ? '<div class="vg-d vg-er">⚠ ' + esc(E[v.k]) + '</div>' : '') +
+      ruim.map(function(f){ return '<button type="button" class="vg-b no-print" style="width:100%;margin-top:8px" data-vg-re="' + esc(v.k) + '" data-u="' + esc(f.uid) + '">↻ Reenviar a foto</button>'; }).join('') +
       (mt && !fs.length ? '<div class="vg-d">Não foi possível: ' + esc(mt) + ' <button type="button" class="vg-lk no-print" data-vg-lm="' + esc(v.k) + '">desfazer</button></div>' : '') +
       (fs.length ? '<div class="vg-fs">' + fs.map(function(f){ return '<span class="vg-f"><img alt="" class="' + (f.ok ? 'ok' : '') + '" src="' + esc(f.dataUrl) + '"><button type="button" class="vg-x no-print" aria-label="Apagar esta foto" data-vg-x="' + esc(v.k) + '" data-u="' + esc(f.uid) + '">✕</button></span>'; }).join('') + '</div>' : '') +
       '<div class="vg-g2 no-print"><button type="button" class="vg-b" data-vg-cam="' + esc(v.k) + '">📷 Câmera</button><button type="button" class="vg-b" data-vg-gal="' + esc(v.k) + '">🖼 Galeria</button></div>';
@@ -3002,6 +3015,7 @@ window.VAGAS = (function(){
     if(a('data-vg-cam') != null) return escolher(a('data-vg-cam'), false);
     if(a('data-vg-gal') != null) return escolher(a('data-vg-gal'), true);
     if(a('data-vg-x') != null) return apagar(a('data-vg-x'), a('data-u'), t);
+    if(a('data-vg-re') != null) return reenviar(a('data-vg-re'), a('data-u'));
     if(t.id === 'vgVoltar'){ var k0 = _folha && _folha.l.filter(vazia)[0]; fecharFolha(); if(k0) irAte(k0.k); return; }
     if(t.id === 'vgSeguir'){ if(t.disabled || !_folha) return; var s = _folha.seguir; fecharFolha(); agendar(); return s(); }
     if(selado()) return;
@@ -3067,12 +3081,21 @@ window.VAGAS = (function(){
   function contar(){   // para o "sozinho na oficina" do TLIB: medições e fotos obrigatórias (a com motivo não conta)
     var m = { total:0, preenchidas:0 }, f = { pontos:0, com_foto:0 }, x = medicoes();
     ((O && O.med) || []).forEach(function(g){
-      var r = x[g]; if(r && r.nao_medido) return;
+      var r = x[g]; if(r && r.nao_medido){ if(r.motivo.length >= 3) return; r = null; }   // sem o motivo, continua faltando
       if(g === 'vazao'){ m.total++; if(r) m.preenchidas++; return; }
       GRUPOS[g].campos.forEach(function(c){ m.total++; if(r && r[c[0]] != null) m.preenchidas++; });
     });
     lista().forEach(function(v){ if(!v.obrig || (motivoDe(v.k) && !fotosDe(v.k).length)) return; f.pontos++; if(fotosDe(v.k).length) f.com_foto++; });
     return { medicoes:m, fotos:f };
+  }
+
+  // ── o novo teste depois de um reprovado: o que é DO TESTE começa em branco; o que é da máquina (`fica`) ou da execução continua ──
+  // quem chama grava o rascunho depois. A foto já enviada, ou ainda na fila (o corpo do envio tem os bytes), não se perde: só sai deste rascunho.
+  async function novoTeste(){
+    var ks = lista().filter(function(v){ return !v.fica && /^(teste|pronta)$/.test(v.momento || (O && O.momento) || ''); }).map(function(v){ return v.k; }), ids = [];
+    ks.forEach(function(k){ fotosDe(k).forEach(function(f){ if(f.photoId != null) ids.push(f.photoId); }); delete F[k]; delete D.motivos[k]; delete E[k]; });
+    D.med = {}; pintarTudo();
+    for(var i = 0; i < ids.length; i++){ try{ await PS.dropPhoto(ids[i]); }catch(e){} }
   }
 
   // ── o laudo ──
@@ -3105,7 +3128,7 @@ window.VAGAS = (function(){
     '.vg-v{border:1px solid var(--border,#334155);border-radius:10px;padding:10px;background:var(--bg,var(--bg-app,#0f172a));color:var(--text,var(--text-primary,#e2e8f0));min-width:0}.vg-in{margin-top:8px;border-left:3px solid var(--red,#ef4444)}.vg-v.feita{border-color:var(--green,#22c55e)}' +
     '.vg-r{display:flex;gap:8px;justify-content:space-between;align-items:flex-start;font-size:14px}.vg-r b{min-width:0;overflow-wrap:anywhere}.vg-s{flex:none;font-size:12px;color:var(--muted,#94a3b8)}.vg-s.obr{color:#fbbf24;font-weight:700}.vg-s.ok{color:#4ade80;font-weight:700}' +
     '.vg-d{font-size:12.5px;line-height:1.4;color:var(--muted,#94a3b8);margin-top:4px;overflow-wrap:anywhere}' +
-    '.vg-g2,.vg-g3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.vg-g3{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}.vg-tp{margin:0;gap:4px}' +
+    '.vg-er{color:#fca5a5}.vg-g2,.vg-g3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.vg-g3{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}.vg-tp{margin:0;gap:4px}' +
     '.vg-b,.vg-op,.vg-add,.vg-nm,.vg-at button{min-height:46px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--elev,var(--bg-section,#243349));color:inherit;font:700 14px/1.2 inherit;font-family:inherit;cursor:pointer;padding:8px}' +
     '.vg-b:active,.vg-op:active,.vg-add:active,.vg-nm:active,.vg-at button:active,.vg-x:active{opacity:.7;transform:scale(.98)}' +
     '.vg-op.on,.vg-nm.on{border-color:var(--brand,#f58220);box-shadow:inset 0 0 0 1px var(--brand,#f58220)}' +
@@ -3155,6 +3178,9 @@ window.VAGAS = (function(){
         }catch(e){ return r; }
       };
       (O.aoMudar || []).forEach(function(k){ var f = window[k]; if(typeof f === 'function') window[k] = function(){ var r = f.apply(this, arguments); render(); return r; }; });
+      // sem a fila (o envio direto do formulário): o mesmo corpo, com vagas, medições e as fotos
+      var gp = window.gasPostJson;
+      if(typeof gp === 'function') window.gasPostJson = function(b){ try{ if(b && b.action === 'saveFormulario' && b.campos_json) porNoCorpo(b); }catch(e){ nota(e, 'envio direto'); } return gp.apply(this, arguments); };
       try{ PS.onChange(sincronizar); }catch(e){}
       pintarTudo();
       if(naFila()) try{ if(PS.ready()) carregar(did()); }catch(e){}
@@ -3162,7 +3188,7 @@ window.VAGAS = (function(){
     return API;
   }
   try{ porta(); }catch(e){ nota(e, 'porta'); }   // já: o rascunho é lido antes do fim da página
-  var API = { versao:VERSAO, init:init, render:render, pdf:pdf, contar:contar, resumo:resumo, medicoes:medicoes, faltando:faltando, temFoto:function(){ return Object.keys(F).some(function(k){ return F[k].length; }); },
+  var API = { versao:VERSAO, init:init, novoTeste:novoTeste, render:render, pdf:pdf, contar:contar, resumo:resumo, medicoes:medicoes, faltando:faltando, temFoto:function(){ return Object.keys(F).some(function(k){ return F[k].length; }); },
               guardar:guardar, _num:num, _enchimento:vazaoEnchimento, _d:function(){ return D; }, _f:function(){ return F; } };
   return API;
 })();
@@ -6671,7 +6697,7 @@ function lvDocForm02(){
     {txt: skip ? '' : vzEst, align:'center'},
     {txt: skip ? '(pulado)' : (vzEst ? vzEst + ' pcm' : '—'), italico:!!skip, cor:skip?LV_COR.suave:null, align:'left'}]);
   L.tabela(COLS_B, LARG_B, lPress);
-  if (!skip && sB.pressao.vazaoRealizada === 'S' && !window.VAGAS){   // #340: a medição sai na seção Medições
+  if (!skip && sB.pressao.vazaoRealizada === 'S' && !(window.VAGAS && VAGAS.medicoes().vazao) && sB.pressao.vazaoMedida){   // #340: a medição nova sai na seção Medições; a de um rascunho antigo continua aqui
     L.p('Medição de vazão — tempo ' + (sB.pressao.tempoEnchimento || '___') + ' min · volume ' + (sB.pressao.volumePadrao || '___') +
         ' L · pressão final ' + (sB.pressao.pressaoFinal || '___') + ' bar · resultado ' + (sB.pressao.vazaoMedida || '___') + ' m³/min',
         { size:7, cor:LV_COR.suave });
@@ -9413,16 +9439,24 @@ async function f2DepoisDoBoot(){
 function f2PcmDe(m3){ var n = parseFloat(String(m3 == null ? '' : m3).replace(',', '.')); return n > 0 ? (n / 0.028316847).toLocaleString('pt-BR', { maximumFractionDigits:1 }) : ''; }
 function f2M3De(pcm){ return pcm > 0 ? String(Math.round(pcm * 0.028316847 * 10000) / 10000) : ''; }
 function f2EstimadaPcm(v){ var e = document.getElementById('b2-vazaoEstimada'); if(e) e.value = f2M3De(VAGAS._num(v, true)); scheduleSave(); }
+function f2VazaoAntiga(){   // medida de um rascunho anterior a esta versão (m³/min): aparece, e vale até medir de novo
+  var h = document.getElementById('vagasMed'), n = document.getElementById('f2VazaoAntiga'), m3 = (document.getElementById('b2-vazaoMedida') || {}).value, q = VAGAS.medicoes().vazao;
+  if(!h) return; if(!n){ n = document.createElement('div'); n.id = 'f2VazaoAntiga'; n.className = 'vg-nt al'; h.parentNode.insertBefore(n, h); }
+  n.textContent = (m3 && !q) ? 'Medida deste rascunho: ' + f2PcmDe(m3) + ' pcm (' + String(m3).replace('.', ',') + ' m³/min). Para trocar, meça de novo abaixo.' : '';
+}
 (function(){
   var cap = window.captureAllInputs, hid = window.hydrateUI;
   function por(id, v){ var e = document.getElementById(id); if(e) e.value = v == null ? '' : v; }
   window.captureAllInputs = function(){
-    try{ var q = VAGAS.medicoes().vazao; if(q && q.valor){ por('b2-vazaoMedida', f2M3De(q.valor)); por('b2-volumePadrao', q.volume_l); por('b2-pressaoFinal', q.pressao_fim_bar); por('b2-tempoEnchimento', q.tempo_s ? Math.round(q.tempo_s / 60 * 100) / 100 : ''); } }catch(e){}
+    try{ var q = VAGAS.medicoes().vazao; if(q && q.valor){ por('b2-vazaoMedida', f2M3De(q.valor)); por('b2-volumePadrao', q.volume_l); por('b2-pressaoFinal', q.pressao_fim_bar); por('b2-tempoEnchimento', q.tempo_s ? Math.round(q.tempo_s / 60 * 100) / 100 : ''); }
+      else if(Object.keys(VAGAS._d().med.vazao || {}).length) ['b2-vazaoMedida','b2-volumePadrao','b2-pressaoFinal','b2-tempoEnchimento'].forEach(function(id){ por(id, ''); });   // mexeu na medição nova e apagou: a antiga não fica valendo
+      f2VazaoAntiga(); }catch(e){}
     return cap.apply(this, arguments);
   };
   window.hydrateUI = function(){
     var r = hid.apply(this, arguments);
     por('b2-vazaoEstimadaPcm', f2PcmDe((document.getElementById('b2-vazaoEstimada') || {}).value));
+    try{ f2VazaoAntiga(); }catch(e){}
     return r;
   };
 })();
