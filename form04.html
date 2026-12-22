@@ -1685,7 +1685,7 @@ window.VAGAS = (function(){
     var out = {};
     lista().forEach(function(v){
       var fs = fotosDe(v.k), m = motivoDe(v.k); if(!fs.length && !m && !v.obrig) return;
-      var r = { rotulo:v.rot, grupo:v.grupo || '', momento:v.momento || (O && O.momento) || '', obrigatoria:!!v.obrig, fotos:fs.map(function(f){ return { foto_uid:f.uid, client_ts:f.ts }; }), motivo:fs.length ? '' : m };
+      var r = { rotulo:v.rot, momento:v.momento || (O && O.momento) || '', obrigatoria:!!v.obrig, fotos:fs.map(function(f){ return { foto_uid:f.uid, client_ts:f.ts }; }), motivo:fs.length ? '' : m };
       if(v.par){ r.item = v.item; r.lado = v.lado; }
       if(v.resposta){ r.pergunta = v.pergunta || v.rot; r.resposta = v.resposta; }
       out[v.k] = r;
