@@ -7103,11 +7103,11 @@ SALV.init({
 <!-- ████ FIM MAQENV_V1 ████ -->
 <!-- ████ VAGAS_V1 · ligação deste formulário (a única parte que muda) · ProperCare-backlog#340 ████ -->
 <script>
-/* falha = a resposta ruim de cada pergunta Sim/Não (o `p` do esquema, #656), só das que o tipo de unidade mostra */
+/* falha = a resposta ruim de cada pergunta Sim/Não (o `p` do esquema, #656), só das que o tipo de unidade mostra; histórico de papel não é foto */
 function f3Falhas(){
   var l = [];
   SC.secoes.forEach(function(s){ s.itens.forEach(function(it){
-    if((it.c !== 'sn' && it.c !== 'snnt') || _itemFora(it) || snSentido(it, state.itens[it.k]) !== 'prob') return;
+    if((it.c !== 'sn' && it.c !== 'snnt') || it.k === 'historico' || _itemFora(it) || snSentido(it, state.itens[it.k]) !== 'prob') return;
     l.push({ k:'falha.' + it.k, rot:'Falha: ' + it.label + (state.itens[it.k] === 'sim' ? ' — Sim' : ' — Não'), pergunta:it.label, resposta:state.itens[it.k] === 'sim' ? 'Sim' : 'Não', grupo:'Falhas', obrig:true,
       ancora:function(){ var p = document.querySelector('.pills[data-k="' + it.k + '"]'); return p ? p.closest('.item') : null; } });
   }); });
