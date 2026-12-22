@@ -1,6 +1,17 @@
 <!DOCTYPE html>
 <!--
   ════════════════════════════════════════════════════════════════════════════
+  #528 — O TERMO NÃO SAI SEM CLIENTE E MÁQUINA (ProperCare-backlog#528)
+  · Com a OS ainda carregando, "Gerar termo" espera a leitura (barra de espera) e gera depois.
+  · Leitura com erro (ou OS sem cliente/máquina): botão "↻ Buscar os dados da OS de novo" e campos
+    Cliente, CNPJ, Equipamento e Série. Sem cliente e equipamento nada é gerado nem enviado.
+  · O termo refeito depois de reabrir a página usa a identificação guardada com o envio.
+  · Data só com o dia (AAAA-MM-DD) é lida como dia local.
+  Zero GAS, zero SQL.
+  ════════════════════════════════════════════════════════════════════════════
+-->
+<!--
+  ════════════════════════════════════════════════════════════════════════════
   #526 — O TERMO NA FILA DO APARELHO (ProperCare-backlog#526, P5b da #382)
   · Com OS: o PDF é montado na hora (sem ele não há termo) e o envio dele e o fechamento
     da tarefa ficam guardados no aparelho e saem pela fila (FCX_V1 → bucket); a tela final
@@ -580,6 +591,14 @@ function pgpBootAviso(msg){
     <h2>Dados puxados da OS</h2>
     <div id="dadosBox">
       <div class="dado"><span class="k">Carregando…</span><span class="v"></span></div>
+    </div>
+    <!-- #528 — só aparece quando a OS não trouxe o cliente ou a máquina -->
+    <div id="f5Manual" style="display:none">
+      <button type="button" class="btn-ghost" id="btnRelerOS" onclick="carregarDados()">↻ Buscar os dados da OS de novo</button>
+      <div id="f5MCliente"><label for="f_cliente">Cliente (obrigatório)</label><input type="text" id="f_cliente" autocomplete="off"></div>
+      <div id="f5MCnpj"><label for="f_cnpj">CNPJ</label><input type="text" id="f_cnpj" inputmode="numeric" autocomplete="off"></div>
+      <div id="f5MEquip"><label for="f_equip">Equipamento (obrigatório)</label><input type="text" id="f_equip" autocomplete="off" placeholder="marca e modelo"></div>
+      <div id="f5MSerie"><label for="f_serie">Série</label><input type="text" id="f_serie" autocomplete="off"></div>
     </div>
   </div>
 
@@ -1285,7 +1304,8 @@ var _draftId = '', _sending = false, _psHasPending = false, _psUiTimer = null, _
 function f5NaFila(){ return !!(_osId && window.PS); }
 function draftKeyFor(osId, tarefaId){ return 'form05::' + osId + '::' + (tarefaId || ''); }
 function ensureDraftId(){ if(!_draftId && _osId) _draftId = draftKeyFor(_osId, _tarefaId); return _draftId; }
-function f5Ler(){ return { dias:val('f_dias'), valor:val('f_valor'), resp:val('f_resp') }; }
+function f5Ler(){ return { dias:val('f_dias'), valor:val('f_valor'), resp:val('f_resp'),
+  cliente:val('f_cliente'), cnpj:val('f_cnpj'), equip:val('f_equip'), serie:val('f_serie') }; }   // #528: os digitados à mão também
 async function limparInstanciasConcluidas(){
   try{
     var ds = await PS.listDrafts();
@@ -1313,7 +1333,7 @@ async function restoreDraft(){
   var d = null; try{ d = await PS.loadDraft(_draftId); }catch(e){}
   if(!d) return false;
   var st = d.state || {};
-  ['dias','valor','resp'].forEach(function(k){ var el = document.getElementById('f_' + k); if(el && st[k] != null && st[k] !== '') el.value = st[k]; });
+  ['dias','valor','resp','cliente','cnpj','equip','serie'].forEach(function(k){ var el = document.getElementById('f_' + k); if(el && st[k] != null && st[k] !== '') el.value = st[k]; });
   _sending = (d.status === 'sending');
   if(_sending){ _f5Campos = st; _sent = true; if(d.pdfName) _pdfName = d.pdfName; }
   return true;
@@ -1329,8 +1349,8 @@ async function gerarPelaFila05(dias, valor, resp){
   try{ await pgpEnsureLibsPDF(); }catch(eLib){ liberar(); toast('PDF não gerado: biblioteca não carregou. Recarregue e tente de novo.'); return; }
   pgpEsperaLonga('📄 Montando o termo…');
   try{ _pdfDoc = lvDocForm05(dias, valor, resp); }catch(e){ liberar(); toast('Erro ao montar PDF: ' + e.message); return; }
-  var m = state.maquina || {}, os = state.os || {};
-  var cliente = os.cliente_nome || os.cliente || _clienteUrl || 'SemCliente';
+  var m = state.maquina || {}, ident = f5Ident();   // #528
+  var cliente = ident.cliente || 'SemCliente';
   _pdfName = 'Termo_Desmontagem_' + (_osNumero || _osId || 's_os') + '.pdf';
   var _sess = null; try{ _sess = JSON.parse(localStorage.getItem('proper_session') || 'null'); }catch(e){}
   try{
@@ -1338,17 +1358,18 @@ async function gerarPelaFila05(dias, valor, resp){
     var base64 = _pdfDoc.output('datauristring').split(',')[1];
     await PS.enqueue({ draftId:_draftId, kind:'salvarPdfDrive', url:GAS_URL, label:'PDF do termo', body:{
       action:'salvarPdfDrive', os_id:_osId, os_numero:_osNumero, cliente:cliente,
-      maquina_id:m.id || '', maquina_label:(m.id || m.brand || m.model ? maqLabel(m) : (m.tag || '')),
+      maquina_id:m.id || '', maquina_label:f5MaqLabel(ident),
       base64:base64, fileName:_pdfName, categoria:'pdf_termo_desmontagem', caption:'Termo de Desmontagem (Form 05)',
       pdf_uid:_pdfUid, createdBy:resp || (_sess && _sess.tecnico && _sess.tecnico.nome) || '' } });
     var body = { action:'saveFormulario', os_id:_osId, tarefa_id:_tarefaId, tipo_formulario:'form05', form_uid:_formUid,
       tecnico_nome:resp || (_sess && _sess.tecnico && _sess.tecnico.nome) || '',
       tecnico_id:(_sess && _sess.tecnico && _sess.tecnico.id) || '',
       campos_json:{ dias_uteis_entrega:dias, valor_diagnostico:valor, responsavel_recebimento:resp, itens_extras:PGPX.captura() } };
+    if(ident.digitado) body.campos_json.identificacao_digitada = ident.digitado;   // #528
     if(_origem) body.origem = _origem;
     await PS.enqueue({ draftId:_draftId, kind:'saveFormulario', url:GAS_URL, label:'Fechar a tarefa', body:body });
   }catch(e){ liberar(); toast('Não consegui guardar o envio no aparelho: ' + ((e && e.message) || e)); return; }
-  _f5Campos = { dias:dias, valor:valor, resp:resp };
+  _f5Campos = { dias:dias, valor:valor, resp:resp, ident:ident };   // #528: o termo refeito sai igual
   _sending = true; _sent = true; await f5Salvar(true);
   liberar();
   f5MostrarTelaFinal();
@@ -1362,6 +1383,12 @@ function f5MostrarTelaFinal(){
 // ⬇️ Baixar PDF depois de reabrir a página: o termo é refeito com os mesmos campos
 async function f5BaixarRefeito(){
   var c = _f5Campos || f5Ler();
+  // #528: envio guardado antes desta versão não tem a identificação ⇒ só refaz com os dados da OS lidos
+  if(!c.ident){
+    pgpEsperaLonga('⏳ Buscando os dados da OS…');
+    try{ if(_f5Lendo) await _f5Lendo; if(f5Falta().length) await carregarDados(); } finally { pgpEsperaLonga(null); }
+    if(f5Falta().length){ toast('Não consegui buscar os dados da OS para refazer o PDF. Tente de novo.'); return; }
+  }
   try{ pgpEsperaLonga('📄 Refazendo o PDF do termo…'); await pgpEnsureLibsPDF(); _pdfDoc = lvDocForm05(c.dias, c.valor, c.resp); }
   catch(e){ toast('Não consegui refazer o PDF: ' + ((e && e.message) || e)); return; }
   finally{ pgpEsperaLonga(null); }
@@ -1449,7 +1476,7 @@ async function f5Boot(){
   limparInstanciasConcluidas();
   var restaurou = false; try{ restaurou = await restoreDraft(); }catch(e){}
   if(restaurou && !_sending) toast('Rascunho restaurado');
-  ['f_dias','f_valor','f_resp'].forEach(function(id){ var el = document.getElementById(id); if(el) el.addEventListener('input', f5Agendar); });
+  ['f_dias','f_valor','f_resp','f_cliente','f_cnpj','f_equip','f_serie'].forEach(function(id){ var el = document.getElementById(id); if(el) el.addEventListener('input', f5Agendar); });
   if(_sending) f5MostrarTelaFinal();
   window.addEventListener('online', function(){ PS.pump(); });
   window.addEventListener('beforeunload', function(e){ if(_psHasPending){ e.preventDefault(); e.returnValue = ''; return ''; } });
@@ -1540,7 +1567,7 @@ const state = { maquina: null, os: null };
 
 function val(id){ const e=document.getElementById(id); return e ? e.value.trim() : ''; }
 function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); }
-function fmtData(iso){ if(!iso) return ''; try{ var d=new Date(iso); if(isNaN(d)) return String(iso).slice(0,10).split('-').reverse().join('/'); return d.toLocaleDateString('pt-BR'); }catch(e){ return ''; } }
+function fmtData(iso){ if(!iso) return ''; var _d=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso).trim()); if(_d) return _d[3]+'/'+_d[2]+'/'+_d[1];   /* #528: só o dia = dia local */ try{ var d=new Date(iso); if(isNaN(d)) return String(iso).slice(0,10).split('-').reverse().join('/'); return d.toLocaleDateString('pt-BR'); }catch(e){ return ''; } }
 function equipStr(m){ return m ? [m.brand, m.model].filter(Boolean).join(' ') : ''; }
 // 10/09/2026 — cópia LITERAL do maqLabel do form01 (e dos outros 12 irmãos):
 // o rótulo gravado no anexo tem de ter o MESMO formato em todo formulário.
@@ -1552,6 +1579,76 @@ function maqLabel(m){
   return (base || 'Máquina') + (extra.length ? ' · ' + extra.join(' · ') : '');
 }
 
+// ══ TERMO528 · A IDENTIFICAÇÃO DO TERMO (ProperCare-backlog#528) ════════════════
+// Uma fonte só para a tela, o PDF e o envio: o que a OS trouxe; o que ela não trouxe, o digitado à mão.
+var _f5Lendo = null;          // a leitura da OS em curso (promessa) ou null
+var _f5Manual = false;        // os campos de digitar estão na tela
+function f5Ident(){
+  if (_sending && _f5Campos && _f5Campos.ident) return _f5Campos.ident;   // termo já gerado: não muda mais
+  var m = state.maquina || {}, os = state.os || {};
+  function mao(id){ return _f5Manual ? val(id) : ''; }
+  var r = {
+    cliente: os.cliente_nome || os.cliente || (_f5Manual ? val('f_cliente') : _clienteUrl) || '',
+    cnpj: os.cliente_cnpj || mao('f_cnpj'),
+    equip: equipStr(m) || m.tag || mao('f_equip'),
+    serie: m.serial || mao('f_serie'),
+    tag: m.tag || '',
+    // OS vinculada e não lida: a data de entrada não é conhecida (hoje seria inventado)
+    entrada: fmtData(os.data_abertura) || ((_osId && !state.os) ? '' : fmtData(new Date().toISOString()))
+  };
+  if (_f5Manual) {
+    r.digitado = { cliente: (os.cliente_nome || os.cliente) ? '' : r.cliente, cnpj: os.cliente_cnpj ? '' : r.cnpj,
+      equipamento: (equipStr(m) || m.tag) ? '' : r.equip, serie: m.serial ? '' : r.serie };
+  }
+  return r;
+}
+function f5MaqLabel(i){
+  var m = state.maquina || {};
+  if (m.id || m.brand || m.model) return maqLabel(m);
+  return m.tag || (i.equip ? i.equip + (i.serie ? ' · Série ' + i.serie : '') : '');
+}
+function f5Falta(){
+  var i = f5Ident(), f = [];
+  if (!i.cliente) f.push('cliente');
+  if (!i.equip) f.push('equipamento');
+  return f;
+}
+// Mostra os campos só quando a OS não trouxe o cliente ou a máquina; cada um só se falta
+function f5MostrarManual(){
+  var m = state.maquina || {}, os = state.os || {}, cx = document.getElementById('f5Manual');
+  var semCli = !(os.cliente_nome || os.cliente), semMaq = !(equipStr(m) || m.tag);
+  _f5Manual = !!_osId && (semMaq || (semCli && !_clienteUrl));
+  if (cx) cx.style.display = _f5Manual ? '' : 'none';
+  if (!_f5Manual) return;
+  function ver(id, sim){ var e = document.getElementById(id); if (e) e.style.display = sim ? '' : 'none'; }
+  ver('f5MCliente', semCli); ver('f5MCnpj', !os.cliente_cnpj); ver('f5MEquip', semMaq); ver('f5MSerie', !m.serial);
+  var c = document.getElementById('f_cliente');
+  if (c && semCli && !c.value) c.value = _clienteUrl;
+}
+// "Gerar" com OS: espera a leitura em curso e só segue com cliente e equipamento
+async function f5DadosProntos(){
+  if (_f5Lendo) {
+    var btn = document.getElementById('btnGerar'), txt = btn ? btn.textContent : '';
+    if (btn) {
+      if (btn.dataset.pgpBusy === '1') return false;      // já está esperando
+      btn.dataset.pgpBusy = '1'; btn.disabled = true; btn.textContent = '⏳ Esperando os dados da OS…'; btn.classList.add('is-busy');
+    }
+    pgpEsperaLonga('⏳ Buscando os dados da OS… o termo sai em seguida.');
+    try { while (_f5Lendo) await _f5Lendo; }
+    finally {
+      if (btn) { btn.disabled = false; btn.textContent = txt; btn.classList.remove('is-busy'); delete btn.dataset.pgpBusy; }
+      pgpEsperaLonga(null);
+    }
+  }
+  var falta = f5Falta();
+  if (!falta.length) return true;
+  toast('Falta preencher: ' + falta.join(' e ') + '.');
+  var el = document.getElementById(falta[0] === 'cliente' ? 'f_cliente' : 'f_equip');
+  if (el) el.focus();
+  return false;
+}
+// ══ FIM TERMO528 ══
+
 function renderDados(){
   var m = state.maquina || {}, os = state.os || {};
   var linhas = [
@@ -1561,7 +1658,7 @@ function renderDados(){
     ['Equipamento', equipStr(m) || (m.tag || '—')],
     ['Série', m.serial || '—'],
     ['TAG', m.tag || '—'],
-    ['Data de entrada', fmtData(os.data_abertura) || fmtData(new Date().toISOString())]
+    ['Data de entrada', f5Ident().entrada || '—']   // #528
   ];
   document.getElementById('dadosBox').innerHTML = linhas.map(function(l){
     return '<div class="dado"><span class="k">' + l[0] + '</span><span class="v">' + escHtml(l[1]) + '</span></div>';
@@ -1570,8 +1667,16 @@ function renderDados(){
 function escHtml(s){ return String(s==null?'':s).replace(/[<>&]/g, function(c){ return {'<':'&lt;','>':'&gt;','&':'&amp;'}[c]; }); }
 
 var _clienteUrl = '';
-async function carregarDados(){
-  if (!_osId) { renderDados(); return; }
+// #528: uma leitura por vez; quem precisa dela (Gerar, Baixar PDF) espera a promessa _f5Lendo
+function carregarDados(){
+  if (_f5Lendo) return _f5Lendo;
+  if (!_osId) { renderDados(); return Promise.resolve(); }
+  window._erroBoot = '';
+  var cx = document.getElementById('f5Manual'); if (cx) cx.style.display = 'none';
+  _f5Lendo = _carregarDadosOS().then(function(){ _f5Lendo = null; }, function(e){ _f5Lendo = null; console.warn('[form05]', e); });
+  return _f5Lendo;
+}
+async function _carregarDadosOS(){
   // 13/08 (perf): aqui o renderDados() so roda DEPOIS do await, entao o #dadosBox
   // ficava literalmente vazio na tela durante toda a chamada ao GAS — o pior caso
   // de "abri e nao tem nada" dos 8 forms. Agora o proprio box diz que esta indo.
@@ -1584,7 +1689,7 @@ async function carregarDados(){
   // primeiro segundo.
   var _vigia = setTimeout(function(){
     if (_dbox) _dbox.innerHTML = '<div class="dado"><span class="k">⏳ O servidor está demorando…</span>' +
-      '<span class="v">dá para preencher e gerar o termo mesmo assim</span></div>';
+      '<span class="v">pode ir preenchendo: o termo sai quando os dados chegarem</span></div>';
   }, 30000);
   try{
   // 13/08 (perf): sem_pecas=true — GAS v97. Este POST e' a UNICA chamada de rede do
@@ -1596,7 +1701,9 @@ async function carregarDados(){
   // horimetro novo) nao toca MACHINE_PARTS — conferido linha a linha no v96 —,
   // logo remover parts do objeto nao apaga peca nenhuma.
     const data = await gasPostJson({ action:'getMaquinasByOS', sem_pecas:true, id_os:_osId });   // 29/07 (F-12)
-    state.os = data && data.os ? data.os : null;
+    if (!data || data.status === 'error') throw new Error((data && (data.error || data.message)) || 'resposta vazia do servidor');   // #528
+    if (!data.os) throw new Error('OS não encontrada no servidor');   // #528
+    state.os = data.os;
     var machines = (data && data.machines) || [];
     state.maquina = machines.length ? machines[0] : null;
   }catch(e){
@@ -1606,13 +1713,17 @@ async function carregarDados(){
     window._erroBoot = (e && e.message) || 'falha de comunicação';
   }
   finally{ clearTimeout(_vigia); pgpBootAviso(null); }   // 13/08 (perf) · (b) vigia
+  f5MostrarManual();   // #528
   renderDados();
   if (window._erroBoot) {
     var _db2 = document.getElementById('dadosBox');
     if (_db2) _db2.insertAdjacentHTML('beforeend',
       '<div class="dado"><span class="k">⚠ Não consegui buscar os dados da OS</span>' +
       '<span class="v">' + escHtml(window._erroBoot) + '</span></div>' +
-      '<div class="dado"><span class="k"></span><span class="v">Dá para preencher e gerar o termo mesmo assim.</span></div>');
+      '<div class="dado"><span class="k"></span><span class="v">Busque de novo ou preencha os campos abaixo.</span></div>');
+  } else if (_f5Manual) {   // #528: a OS veio, mas sem o cliente ou sem a máquina
+    document.getElementById('dadosBox').insertAdjacentHTML('beforeend',
+      '<div class="dado"><span class="k">⚠ A OS está sem ' + (f5Falta().join(' e ') || 'a máquina') + '</span><span class="v">Preencha abaixo.</span></div>');
   }
 }
 
@@ -1731,6 +1842,8 @@ function buildPdf(dias, valor, resp){
 async function gerar(){
   var dias = val('f_dias');
   if (!dias || parseInt(dias,10) < 1){ toast('Informe a previsão de dias úteis'); return; }
+  if (_osId && !_sending && !(await f5DadosProntos())) return;   // #528: espera a OS e exige cliente e equipamento
+  dias = val('f_dias') || dias;                                  // #528: pode ter mudado durante a espera
   var valor = val('f_valor') || '1.500,00';
   var resp = val('f_resp');
   if (f5NaFila()) return gerarPelaFila05(dias, valor, resp);   // #526: com OS, pela fila do aparelho
@@ -1760,8 +1873,8 @@ async function gerar(){
     _pdfDoc = lvDocForm05(dias, valor, resp);
   }catch(e){ _liberarBtn(); toast('Erro ao montar PDF: ' + e.message); return; }
 
-  var m = state.maquina || {}, os = state.os || {};
-  var cliente = os.cliente_nome || os.cliente || _clienteUrl || 'SemCliente';
+  var m = state.maquina || {}, ident = f5Ident();   // #528
+  var cliente = ident.cliente || 'SemCliente';
   _pdfName = 'Termo_Desmontagem_' + (_osNumero || _osId || 's_os') + '.pdf';
 
   // Salva na OS/Drive (se vier do pipeline) + fecha a tarefa
@@ -1770,7 +1883,7 @@ async function gerar(){
       pgpEsperaLonga('📤 Enviando o termo ao Drive…');   // 13/08 (perf)
       var base64 = _pdfDoc.output('datauristring').split(',')[1];
       var pdfPayload = { action:'salvarPdfDrive', os_id:_osId, os_numero:_osNumero, cliente:cliente,
-        maquina_id: m.id || '', maquina_label: (m.id || m.brand || m.model ? maqLabel(m) : (m.tag || '')),   // 10/09 (1)
+        maquina_id: m.id || '', maquina_label: f5MaqLabel(ident),   // 10/09 (1) · #528
         base64: base64, fileName: _pdfName, categoria:'pdf_termo_desmontagem', caption:'Termo de Desmontagem (Form 05)',
         pdf_uid: _pdfUid,                                    // 29/07 (F-01b)
         createdBy: resp || (function(){ try { var _s = JSON.parse(localStorage.getItem('proper_session') || 'null');
@@ -1788,6 +1901,7 @@ async function gerar(){
           tecnico_id: (_sess && _sess.tecnico && _sess.tecnico.id) || '',
           campos_json: { dias_uteis_entrega: dias, valor_diagnostico: valor, responsavel_recebimento: resp,
                          itens_extras: PGPX.captura() } };   // 17/09 — ＋ Adicionar item
+        if (ident.digitado) formPayload.campos_json.identificacao_digitada = ident.digitado;   // #528
         if (_origem) formPayload.origem = _origem;           // 29/07 (F-14)
         pgpEsperaLonga('📤 Fechando a tarefa no pipeline…');   // 13/08 (perf)
         var d2 = await gasPostJson(formPayload);             // 29/07 (F-12): parse seguro + retry
@@ -2749,11 +2863,9 @@ function lvNovoDoc(titulo, assunto){
    sem perder a identidade — a faixa vermelha das seções continua vermelha.
    ═══════════════════════════════════════════════════════════════════════════ */
 function lvDocForm05(dias, valor, resp){
-  var m = state.maquina || {}, os = state.os || {};
-  var cliente = os.cliente_nome || os.cliente || _clienteUrl || '';
-  var cnpj    = os.cliente_cnpj || '';
-  var equip   = equipStr(m) || m.tag || '';
-  var dataEntrada = fmtData(os.data_abertura) || fmtData(new Date().toISOString());
+  var os = state.os || {}, ident = f5Ident();   // #528: a mesma identificação da tela e do envio
+  var cliente = ident.cliente, cnpj = ident.cnpj, equip = ident.equip;
+  var dataEntrada = ident.entrada;
 
   var doc = lvNovoDoc('Termo de Desmontagem', 'Form 05 · IT-03 · Setor: Oficina');
   var L = new Laudo(doc, { titulo:'Termo de Desmontagem', data:dataEntrada }, {
@@ -2775,7 +2887,7 @@ function lvDocForm05(dias, valor, resp){
   L.h1(++n, 'Identificação');
   L.kv([
     ['Cliente', cliente], ['CNPJ', cnpj],
-    ['Equipamento', equip], ['Série', m.serial],
+    ['Equipamento', equip], ['Série', ident.serie],
     ['Nº da OS', _osNumero || os.numero_os], ['Data de entrada', dataEntrada]
   ], { pularVazio:false, kw:44 });
   L.destaque('Previsão de entrega', 'Após a aprovação do orçamento: ' + dias + ' dias úteis.', LV_COR.vermelho);
