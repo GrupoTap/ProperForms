@@ -4479,7 +4479,7 @@ function compressImage(file) {
     const reader = new FileReader();
     reader.onload = e => {
       const img = new Image();
-      img.onload = () => {
+      img.onload = () => { try {   // #525
         let w = img.width, h = img.height;
         if (w > MAX_IMG_PX || h > MAX_IMG_PX) {
           if (w > h) { h = Math.round(h * MAX_IMG_PX / w); w = MAX_IMG_PX; }
@@ -4498,7 +4498,7 @@ function compressImage(file) {
         const clientTs = ts;
         const fotoUid  = 'f_' + _formUid + '_' + ts + '_' + Math.random().toString(36).slice(2, 8);
         resolve({ base64, mimeType:'image/jpeg', fileName: ts + '_' + baseName, dataUrl, clientTs, fotoUid });
-      };
+      } catch(eImg) { reject(eImg); } };
       img.onerror = reject;
       img.src = e.target.result;
     };
@@ -5710,6 +5710,7 @@ async function carregarMaquinasOS(){
     const data = await gasPostJson({ action:'getMaquinasByOS', key: FORM_KEY, sem_pecas: true, id_os:_osId });   // 29/07 (F-12): último JSON.parse cru do arquivo
     try{ pgpPreencherClienteDaOS(data && data.os); }catch(_eCli){}   // 21/08 (cabeçalho do cliente)
     const machines = (data && data.machines) || [];
+    window._maqLidas = !!(data && data.status !== 'error' && Array.isArray(data.machines));   // #525: lista não lida ≠ OS sem máquina
     if (!machines.length) return;
     _maquinas = machines;
     if (machines.length === 1){
@@ -9494,15 +9495,16 @@ VAGAS.init({
 /* CONFERE_V1 — BLOCO IDÊNTICO nos Forms 01 a 05, logo depois da ligação do VAGAS_V1 (usa a folha e as cores dele). Fonte:
    entregas/525/bloco_confere.html do backlog, posto por entregas/525/montar.py. Só o `CONFERE.init({...})` muda.
    ANTES de concluir, nesta ordem (depois vem a folha "Fotos obrigatórias" do VAGAS e só então o envio):
-     1  MÁQUINA — OS com mais de uma máquina e nenhuma escolhida: a folha "Qual é a máquina?" trava até escolher.
+     1  MÁQUINA — OS com mais de uma máquina e nenhuma escolhida: a folha "Qual é a máquina?" trava até escolher. A lista não veio (sem
+        sinal, erro): avisa, oferece tentar de novo e deixa concluir; o laudo e o registro dizem que a máquina não foi escolhida.
      2  FOTO — a que ainda está sendo guardada é esperada; a que não ficou guardada no aparelho para o Concluir (tocar nela reenvia).
         Foto guardada e ainda na fila NÃO segura: ela já está no registro e no laudo, e sobe sozinha. A travada volta para a fila.
-     3  VAZIO — falta resposta, tipo ou parecer: avisa uma vez no próprio botão; o segundo toque conclui.
+     3  VAZIO — falta resposta, tipo ou parecer: avisa uma vez no próprio botão; o segundo toque conclui. Completou e esvaziou: avisa de novo.
    DEPOIS de concluir: o PDF que o servidor recusou aparece na tela final com o motivo e "📄 Enviar o laudo de novo".
    Falha aqui dentro nunca prende o técnico: cai no comportamento anterior. */
 window.CONFERE = (function(){
   'use strict';
-  var O = null, _avisou = false, _rodando = false, _foto = false, _salvando = 0, _salvouEm = 0, _rot = null, _maq = null, _tmP = null;
+  var O = null, _avisou = false, _rodando = false, _foto = false, _salvando = 0, _salvouEm = 0, _rot = null, _maq = null, _tmP = null, _semMaq = false, _tmM = null;
   function $(id){ return document.getElementById(id); }
   function g(f, d){ try{ var v = f(); return v == null ? d : v; }catch(e){ return d; } }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -9526,6 +9528,37 @@ window.CONFERE = (function(){
   function maquinas(){ return O.maquina ? g(function(){ return _maquinas; }, []) : []; }
   function semMaquina(){ return naFila() && maquinas().length > 1 && !g(function(){ return _maqAtual; }, null); }
   function lendoOS(){ var a = $('pgpBootAviso'); return !!(O.maquina && naFila() && !maquinas().length && a && a.classList.contains('show')); }
+  // a lista não foi lida (lista lida e vazia é outra coisa: OS sem máquina)
+  function naoLeu(){ return !!(O.maquina && naFila() && !maquinas().length && !window._maqLidas && !g(function(){ return _maqAtual; }, null)); }
+  function abrirSemLista(seguir){
+    fecharMaquinas(); _maq = { i:-1, seguir:seguir };
+    var ov = document.createElement('div'); ov.className = 'vg-ov no-print'; ov.id = 'cnfMaq';
+    ov.innerHTML = '<div class="vg-sh" role="dialog" aria-label="Máquinas da OS"><h2>Não consegui ler as máquinas da OS</h2><div class="vg-d" id="cnfMaqTxt">Tente de novo. Se concluir assim, o laudo sai dizendo que a máquina não foi escolhida.</div>' +
+      '<button type="button" class="vg-add" id="cnfMaqRe">↻ Tentar de novo</button><div class="vg-g2 vg-pe"><button type="button" class="vg-b" data-cnf-x="1">Voltar</button><button type="button" class="vg-b vg-go" id="cnfMaqSem">✓ Concluir assim mesmo</button></div></div>';
+    ov.addEventListener('click', function(ev){
+      var t = ev.target.closest ? ev.target.closest('button') : null; if(!t || !_maq) return;
+      if(t.getAttribute('data-cnf-x')) return fecharMaquinas();
+      if(t.id === 'cnfMaqSem'){ var s = _maq.seguir; _semMaq = true; fecharMaquinas(); return s(); }
+      if(t.id === 'cnfMaqRe'){
+        t.disabled = true; t.textContent = '⏳ Buscando…';
+        Promise.resolve().then(function(){ return carregarMaquinasOS(); }).catch(function(e){ nota(e, 'lista'); }).then(function(){
+          t.disabled = false; t.textContent = '↻ Tentar de novo'; if(naoLeu() && $('cnfMaqTxt')) $('cnfMaqTxt').textContent = 'Ainda não deu. Procure sinal e tente outra vez, ou conclua: o laudo sai dizendo que a máquina não foi escolhida.';
+        });
+      }
+    });
+    document.body.appendChild(ov);
+    _tmM = setInterval(function(){   // a lista chegou com a folha aberta: vale a escolha
+      if(naoLeu() || !_maq) return;
+      var s = _maq.seguir; if(semMaquina()) return abrirMaquinas(s);
+      fecharMaquinas(); avisar('Máquina da OS encontrada. Toque em Concluir.');
+    }, 300);
+  }
+  function semEscolha(){ return _semMaq && naoLeu(); }
+  function marcarSemMaquina(job){   // o registro e o laudo dizem que ninguém escolheu a máquina
+    var b = job && job.body; if(!b || !semEscolha()) return;
+    if(job.kind === 'saveFormulario' && b.campos_json && typeof b.campos_json === 'object') b.campos_json.maquina_nao_escolhida = 'A lista de máquinas da OS não carregou';
+    if(job.kind === 'salvarPdfDrive' && !b.maquina_id) b.maquina_label = (b.maquina_label ? b.maquina_label + ' ' : '') + '(máquina não escolhida)';
+  }
   function abrirMaquinas(seguir){
     fecharMaquinas(); _maq = { i:-1, seguir:seguir };
     var ov = document.createElement('div'); ov.className = 'vg-ov no-print'; ov.id = 'cnfMaq';
@@ -9541,7 +9574,7 @@ window.CONFERE = (function(){
     });
     document.body.appendChild(ov);
   }
-  function fecharMaquinas(){ var o = $('cnfMaq'); if(o) o.remove(); _maq = null; }
+  function fecharMaquinas(){ clearInterval(_tmM); var o = $('cnfMaq'); if(o) o.remove(); _maq = null; }
   // pelo seletor do próprio formulário (é ele que preenche a identificação); o que o técnico já mediu ou digitou não é trocado
   function escolher(i){
     var s = $('f_maqSel') || $('i_maqSel'), antes = {};
@@ -9559,8 +9592,8 @@ window.CONFERE = (function(){
   function falhas(){ return minis('erro').filter(foraDaFila); }
   function caixaDe(img){ return img.closest('[id^="thumbs-"]'); }
   function tirar(img){   // a foto que o aparelho não guardou sai do registro (o reenvio e o ✕ passam por aqui); devolve a referência
-    var cx = caixaDe(img), k = cx.id.slice(7), l = state.fotos[k] || [], ord = minis('erro').filter(function(x){ return caixaDe(x) === cx && foraDaFila(x); }).indexOf(img);
-    var ref = l.filter(function(f){ return f && 'photoId' in f && f.photoId == null; })[ord] || null;
+    var k = caixaDe(img).id.slice(7), l = state.fotos[k] || [], u = img.dataset.fuid || '';
+    var ref = l.filter(function(f){ return f && u && f.foto_uid === u && f.photoId == null; })[0] || null;   // pelo foto_uid: a vizinha pode estar sendo gravada agora
     state.fotos[k] = l.filter(function(f){ return !ref || f !== ref; });
     return { secao:k, ref:ref };
   }
@@ -9590,18 +9623,23 @@ window.CONFERE = (function(){
     b.textContent = '⚠ ' + (f.length > 2 ? f.slice(0, -1).join(', ') + ' e ' + f[f.length - 1] : f.join(' e ')) + ' — tocar de novo para concluir assim mesmo'; b.style.background = '#b45309'; b.style.fontSize = '14px';
   }
   function desrotular(){ var b = botao(); if(b && _rot){ b.textContent = _rot.txt; b.style.background = _rot.bg; b.style.fontSize = _rot.fs; } _rot = null; }
-  function acompanhar(){ if(_rot) setTimeout(function(){ if(!_rot || _rodando) return; var f = faltas(); if(f.length) rotular(f); else desrotular(); }, 60); }   // respondeu: o aviso sai do botão
+  function acompanhar(){ if(_avisou) setTimeout(function(){   // respondeu: o aviso sai do botão; ficou completo: se esvaziar, avisa de novo
+    if(!_avisou || _rodando) return; var f = faltas(); if(!f.length){ _avisou = false; desrotular(); } else if(_rot) rotular(f); }, 60); }
 
   // ── o Concluir ──
   async function conferir(denovo){
-    if(lendoOS()) await esperar(function(){ return !lendoOS(); }, 12000, '⏳ Buscando a máquina desta OS…');   // sem sinal segue
+    if(!_semMaq && lendoOS()) await esperar(function(){ return !lendoOS(); }, 12000, '⏳ Buscando a máquina desta OS…');   // sem sinal segue
     if(semMaquina()){ abrirMaquinas(denovo); return false; }
+    if(naoLeu() && !_semMaq){ abrirSemLista(denovo); return false; }
     if(preparando() && !(await esperar(function(){ return !preparando(); }, naFila() ? 30000 : 60000, '⏳ Guardando a foto…'))){
+      _foto = false;   // preparo que quebrou no meio não pode prender o Concluir para sempre
       avisar('A foto ainda não terminou. Espere um instante e toque em Concluir de novo.'); return false;
     }
     var n = falhas(); armarReenvio();
     if(n.length){
-      avisar((n.length === 1 ? '1 foto não foi guardada. Toque nela' : n.length + ' fotos não foram guardadas. Toque nelas') + ' para tentar de novo ou apague.');
+      var um = n.length === 1;   // sem OS a foto está na tela e o que falhou foi a subida; com OS, foi o celular que não guardou
+      avisar(naFila() ? (um ? '1 foto não foi guardada. Toque nela' : n.length + ' fotos não foram guardadas. Toque nelas') + ' para tentar de novo ou apague.'
+                      : (um ? '1 foto não subiu. Toque nela' : n.length + ' fotos não subiram. Toque nelas') + ' para reenviar, ou no ✕ para apagar.');
       try{ if(O.mostrar) O.mostrar(n[0]); var c = n[0].closest('.collapsed'); if(c) c.classList.remove('collapsed'); n[0].scrollIntoView({ behavior:'smooth', block:'center' }); }catch(e){}
       return false;
     }
@@ -9628,6 +9666,12 @@ window.CONFERE = (function(){
     if(el._h !== h){ el.innerHTML = h; el._h = h; }   // nada mudou: o botão debaixo do dedo fica
     el._job = p.jobId; el.style.display = '';
     $('cnfPdfBtn').onclick = function(){ this.disabled = true; this.textContent = 'Enviando…'; el._h = ''; PS.retryJob(el._job).catch(function(e){ nota(e, 'reenviar'); pintarPdf(); }); };
+  }
+
+  // o que o servidor disse da tarefa, para quem envia direto (sem a fila)
+  function dito(t){
+    if(!t || typeof t.concluida !== 'boolean') return 'Os dados chegaram ao servidor.';
+    return t.concluida ? 'O servidor confirmou: tarefa concluída.' : 'Os dados chegaram, mas a tarefa continua ABERTA: ' + (t.motivo_txt || t.motivo || 'motivo não informado') + '.';
   }
 
   function init(op){
@@ -9657,6 +9701,7 @@ window.CONFERE = (function(){
         var eq = PS.enqueue;
         // ⚠ SOBRESCREVE PS.enqueue (a foto gravada cujo envio não coube na fila nunca subiria: volta a ser "não guardada")
         PS.enqueue = function(job){
+          try{ marcarSemMaquina(job); }catch(e){ nota(e, 'sem máquina'); }
           return eq.apply(PS, arguments).catch(function(e){
             var sec = String(g(function(){ return job.body.secao; }, ''));
             if(job && job.kind === 'salvarFotoForm' && job.photoId != null && sec.indexOf('vaga::') !== 0){
@@ -9669,10 +9714,19 @@ window.CONFERE = (function(){
         };
         PS.onChange(pintarPdf);
       }
+      var ao = window.atualizarOkScreen;
+      // ⚠ SOBRESCREVE atualizarOkScreen (reabriu já concluído: a fila não muda sozinha, e o aviso do laudo travado não aparecia)
+      if(typeof ao === 'function') window.atualizarOkScreen = async function(){ try{ return await ao.apply(this, arguments); } finally { pintarPdf(); } };
+      pintarPdf();
+      if(O.maquina && window.VAGAS){
+        var vp = VAGAS.pdf;
+        // ⚠ SOBRESCREVE VAGAS.pdf (o laudo diz que a máquina não foi escolhida)
+        VAGAS.pdf = function(L){ try{ if(semEscolha()) L.tabela(['Máquina da OS'], [180], [['A máquina não foi escolhida: a lista de máquinas da OS não carregou.']]); }catch(e){ nota(e, 'laudo sem máquina'); } return vp.apply(this, arguments); };
+      }
       document.addEventListener('click', acompanhar); document.addEventListener('input', acompanhar);
     }catch(e){ nota(e, 'init'); }
   }
-  return { versao:'CONFERE_V1', init:init, faltas:faltas, tirar:tirar };
+  return { versao:'CONFERE_V1', init:init, faltas:faltas, tirar:tirar, dito:dito };
 })();
 </script>
 <!-- ████ FIM CONFERE_V1 ████ -->
