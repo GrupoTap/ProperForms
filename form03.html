@@ -7241,7 +7241,7 @@ window.CONFERE = (function(){
   function rotular(f){
     var b = botao(); if(!b) return;
     if(!_rot) _rot = { txt:b.textContent, bg:b.style.background, fs:b.style.fontSize };
-    b.textContent = '⚠ ' + f.join(' e ') + ' — tocar de novo para concluir assim mesmo'; b.style.background = '#b45309'; b.style.fontSize = '14px';
+    b.textContent = '⚠ ' + (f.length > 2 ? f.slice(0, -1).join(', ') + ' e ' + f[f.length - 1] : f.join(' e ')) + ' — tocar de novo para concluir assim mesmo'; b.style.background = '#b45309'; b.style.fontSize = '14px';
   }
   function desrotular(){ var b = botao(); if(b && _rot){ b.textContent = _rot.txt; b.style.background = _rot.bg; b.style.fontSize = _rot.fs; } _rot = null; }
   function acompanhar(){ if(_rot) setTimeout(function(){ if(!_rot || _rodando) return; var f = faltas(); if(f.length) rotular(f); else desrotular(); }, 60); }   // respondeu: o aviso sai do botão
