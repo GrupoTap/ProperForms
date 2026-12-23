@@ -195,8 +195,9 @@
 
 <div id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<!-- SRI (ProperCare-backlog#362): o navegador so roda a biblioteca do CDN se ela for byte a byte a versao conferida. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js" integrity="sha512-z8IYLHO8bTgFqj+yrPyIJnzBDf7DDhWwiEsk4sY+Oe6J2M+WQequeGS7qioI5vT6rXgVRb4K1UVQC5ER7MKzKQ==" crossorigin="anonymous"></script>
 <script>
 'use strict';
 var BUILD = 'ASSINAR_V2';
@@ -322,8 +323,20 @@ async function abrir(){
 
 async function renderizarPdf(){
   if (!window.pdfjsLib) throw new Error('leitor de PDF não carregou');
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  var doc = await pdfjsLib.getDocument({ data: _pdfBytes.slice() }).promise;
+  /* ProperCare-backlog#362 — o worker nao aceita `integrity` na tag: baixa com
+     fetch + integrity e roda de um blob. Hash errado = fetch falha = cai no
+     "Nao consegui mostrar o laudo" (a assinatura segue). */
+  if (!window._pgpWorkerBlob){
+    var wr = await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js', {
+      integrity: 'sha512-BbrZ76UNZq5BhH7LL7pn9A4TKQpQeNCHOo65/akfelcIBbcVvYWOFQKPXIrykE3qZxYjmDX573oa4Ywsc7rpTw==',
+      mode: 'cors', credentials: 'omit'
+    });
+    if (!wr.ok) throw new Error('worker do leitor: HTTP ' + wr.status);
+    window._pgpWorkerBlob = URL.createObjectURL(new Blob([await wr.text()], { type: 'text/javascript' }));
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = window._pgpWorkerBlob;
+  /* CVE-2024-4367 (pdf.js < 4.2.67): fonte do PDF nao vira codigo (eval) no navegador. */
+  var doc = await pdfjsLib.getDocument({ data: _pdfBytes.slice(), isEvalSupported: false }).promise;
   var wrap = document.getElementById('pdfPages');
   wrap.innerHTML = '';
   var cont = document.getElementById('pgCount');
