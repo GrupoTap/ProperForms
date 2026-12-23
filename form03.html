@@ -656,6 +656,7 @@ function pgpBootAviso(msg){
 
   <!-- 17/09 — ＋ Adicionar item (PGPX). Host ESTÁTICO de propósito:
        a seção sobrevive a qualquer re-render do miolo do formulário. -->
+  <div id="vagasHost"></div>   <!-- VAGAS_V1 (#340) -->
   <div id="pgpxHost"></div>
   <button class="btn-primary no-print" id="btnEnviar" onclick="enviar()">✓ Concluir peritagem</button>
   <button class="btn no-print" style="width:100%;margin-top:8px" onclick="window.print()">🖨️ Gerar PDF / imprimir</button>
@@ -1333,6 +1334,523 @@ window.PS = (function(){
 })();
 </script>
 <!-- ████ FIM FCX_V1 ████ -->
+<!-- ████ INICIO VAGAS_V1 (fotos com vaga nomeada e medições · ProperCare-backlog#340) ████ -->
+<script>
+/* VAGAS_V1 — 22/12/2026. BLOCO IDÊNTICO nos formulários da oficina (Forms 01 a 05, Teste · Parafuso, Execução · Pistão e
+   Execução · Parafuso). Fonte: entregas/340/bloco_vagas.html do backlog, posto por entregas/340/montar.py logo depois do
+   FCX_V1. Só o `VAGAS.init({...})` do fim da página muda.
+   O QUE FAZ:
+     F  FOTOS COM VAGA NOMEADA — cada vaga tem chave fixa (lado_frente, placa, painel_carga…), rótulo, grupo e "obrigatória".
+        A vaga de falha (`falha.<pergunta>`) aparece embaixo da própria pergunta, quando a resposta é a ruim.
+     P  PARES — "＋ Peça recuperada": uma vaga de antes e outra de depois por peça.
+     M  MEDIÇÕES — vazão em pcm (medidor até 300 pcm; acima, enchimento de reservatório), corrente, tensão e isolamento.
+     C  CONCLUIR — vaga obrigatória vazia abre a folha "Fotos obrigatórias": foto ou "não foi possível" + motivo. Nunca trava.
+     S  SAÍDA — `campos_json.vagas` e `campos_json.medicoes`, com a MESMA chave no diagnóstico e no teste (relatórios #341/#342).
+     L  LAUDO — `VAGAS.pdf(L, {n})`: as fotos por grupo, as não tiradas com o motivo e a tabela de medições.
+   COMO CONVERSA COM O FORMULÁRIO: só pela porta do ProperSafe (PS). A foto fica no mesmo depósito e na mesma fila, com
+   pointKey 'vaga::<chave>'; `PS.photosOf` devolve ao formulário só as fotos DELE. O texto (motivos, pares, medições) viaja no
+   rascunho, em `vagas`, posto no `PS.saveDraft`; o envio recebe os dados no `PS.enqueue`. Não toca em enviar/gerar por dentro:
+   embrulha o nome dito em `concluir` (quem precisar de outra conferência no Concluir embrulha do mesmo jeito).
+   Falha aqui dentro nunca derruba o formulário: cai no comportamento anterior. */
+window.VAGAS = (function(){
+  'use strict';
+  var VERSAO = 'VAGAS_V1', PRE = 'vaga::', LIM_PCM = 300, PATM = 1.01325, L_POR_PE3 = 28.316847;
+  var O = null, D = novo(), F = {}, E = {} /* vaga → o que deu errado ao guardar */, _car = null, _carDe = '', _alvo = null, _folha = null, _tmS = null, _tmR = null;
+  var P0 = {};   // as funções originais do PS
+
+  function novo(){ return { motivos:{}, med:{}, pares:[] }; }
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function did(){ try{ return _draftId || ''; }catch(e){ return ''; } }
+  function selado(){ try{ return !!_sending; }catch(e){ return false; } }
+  function fUid(){ try{ return _formUid || ''; }catch(e){ return ''; } }
+  function aviso(m){ try{ if(typeof toast === 'function') return toast(m); }catch(e){} try{ showToast(m); }catch(e){} }
+  function espera(m){ try{ pgpEsperaLonga(m); }catch(e){} }
+  function nota(e, onde){ try{ console.error('[VAGAS] ' + onde + ':', e); }catch(x){} }
+  function naFila(){ return !!(window.PS && did()); }
+  function ctx(){ try{ return (O && O.contexto && O.contexto()) || {}; }catch(e){ return {}; } }
+  function agendar(){ try{ if(typeof scheduleSave === 'function') return scheduleSave(); }catch(e){} try{ f5Agendar(); }catch(e){} }
+
+  // número digitado em pt-BR: "7,5" · "1.000" (milhar, onde faz sentido) · "7.5"
+  function num(v, milhar){
+    var s = String(v == null ? '' : v).replace(/\s/g, ''); if(!s) return null;
+    if(s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    else if(milhar && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    if(!/^\d*\.?\d+$|^\d+\.$/.test(s)) return null;
+    var n = parseFloat(s); return isFinite(n) ? n : null;
+  }
+  function br(n, casas){ if(n == null || !isFinite(n)) return ''; return Number(n).toLocaleString('pt-BR', { maximumFractionDigits:casas == null ? 1 : casas }); }
+
+  // ── a porta do ProperSafe ──
+  function porta(){
+    if(!window.PS || P0.saveDraft) return;
+    ['saveDraft','loadDraft','photosOf','enqueue','dropDraft'].forEach(function(k){ P0[k] = PS[k]; });
+    PS.photosOf = function(id){ return P0.photosOf.call(PS, id).then(function(a){ return (a || []).filter(function(p){ return String((p && p.pointKey) || '').indexOf(PRE) !== 0; }); }); };
+    PS.loadDraft = function(id){
+      return P0.loadDraft.call(PS, id).then(function(d){ return (id && id === did()) ? carregar(id, d).then(function(){ return d; }) : d; });
+    };
+    PS.saveDraft = function(d){
+      if(!d || !d.draftId || d.draftId !== did()) return P0.saveDraft.apply(PS, arguments);
+      if(_carDe === d.draftId && !_car){ d.vagas = foto(); return P0.saveDraft.call(PS, d); }   // na hora: vale no fechar da página
+      return carregar(d.draftId).then(function(){ d.vagas = foto(); return P0.saveDraft.call(PS, d); });
+    };
+    PS.enqueue = function(job){
+      try{ if(job && job.kind === 'saveFormulario' && job.body && job.draftId === did()) porNoCorpo(job.body); }catch(e){ nota(e, 'corpo'); }
+      return P0.enqueue.apply(PS, arguments);
+    };
+    PS.dropDraft = function(id){   // o rascunho saiu do aparelho: as fotos das vagas dele também saem
+      return P0.dropDraft.apply(PS, arguments).then(function(r){
+        return doDraft(id).then(function(ps){ return Promise.all(ps.map(function(p){ return PS.dropPhoto(p.photoId); })); })
+          .then(function(){ return r; }, function(){ return r; });
+      });
+    };
+  }
+  function foto(){ return JSON.parse(JSON.stringify(D)); }
+  function doDraft(id){ return P0.photosOf.call(PS, id).then(function(a){ return (a || []).filter(function(p){ return String((p && p.pointKey) || '').indexOf(PRE) === 0; }).sort(function(a, b){ return (a.photoId || 0) - (b.photoId || 0); }); }); }
+  function carregar(id, d){
+    if(_carDe === id) return _car || Promise.resolve();
+    _carDe = id;
+    _car = (d === undefined ? P0.loadDraft.call(PS, id) : Promise.resolve(d)).then(function(r){
+      var v = r && r.vagas;
+      if(v && typeof v === 'object') D = { motivos:v.motivos || {}, med:v.med || {}, pares:Array.isArray(v.pares) ? v.pares : [] };
+      return doDraft(id);
+    }).then(function(ps){
+      F = {};
+      ps.forEach(function(p){ var k = String(p.pointKey).slice(PRE.length); (F[k] = F[k] || []).push({ photoId:p.photoId, uid:p.fotoUid || ('f_' + fUid() + '_' + p.photoId), dataUrl:p.dataUrl || '', url:p.uploadUrl || '', ts:p.clientTs || 0, ok:p.uploadStatus === 'ok' }); });
+    }).catch(function(e){ nota(e, 'carregar'); }).then(function(){ _car = null; pintarTudo(); });
+    return _car;
+  }
+
+  // ── as vagas ──
+  function lista(){
+    var l = []; try{ l = (O && O.vagas && O.vagas()) || []; }catch(e){ nota(e, 'lista'); }
+    if(O && O.pares) D.pares.forEach(function(p){
+      O.pares.lados.forEach(function(s){ l.push({ k:O.pares.id + '.' + p.uid + '.' + s[0], rot:(String(p.nome || '').trim() || O.pares.rot) + ' — ' + s[1], grupo:O.pares.grupo, momento:O.pares.momento, obrig:true, par:p.uid, item:p.nome || '', lado:s[0] }); });
+    });
+    return l;
+  }
+  function fotosDe(k){ return F[k] || []; }
+  function motivoDe(k){ return String(D.motivos[k] || '').trim(); }
+  function vazia(v){ return !fotosDe(v.k).length && motivoDe(v.k).length < 3; }
+  function faltando(){ return lista().filter(function(v){ return v.obrig && vazia(v); }); }
+  function achar(k){ var l = lista(); for(var i = 0; i < l.length; i++) if(l[i].k === k) return l[i]; return null; }
+
+  // ── a foto: comprime, guarda no aparelho e põe na fila do formulário ──
+  function comprimir(file){
+    var MX = 1200, Q = 0.82; try{ MX = MAX_IMG_PX; Q = IMG_QUALITY; }catch(e){}
+    return new Promise(function(res, rej){
+      var r = new FileReader(); r.onerror = function(){ rej(new Error('leitura')); };
+      r.onload = function(){ var i = new Image(); i.onerror = function(){ rej(new Error('imagem')); };
+        i.onload = function(){ var z = Math.min(1, MX / Math.max(i.width, i.height)), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(i.width * z)); c.height = Math.max(1, Math.round(i.height * z));
+          c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', Q)); };
+        i.src = r.result; };
+      r.readAsDataURL(file);
+    });
+  }
+  function escolher(k, galeria){
+    if(selado()){ aviso('Este formulário já foi concluído — a foto não entra mais neste envio.'); return; }
+    _alvo = k; var i = $(galeria ? 'vgGal' : 'vgCam'); if(i){ i.value = ''; i.click(); }
+  }
+  async function chegou(ev){
+    var fs = [].slice.call((ev.target && ev.target.files) || []), k = _alvo; _alvo = null;
+    if(!k || !fs.length) return;
+    for(var i = 0; i < fs.length; i++){
+      espera(fs.length > 1 ? '📷 Processando foto ' + (i + 1) + ' de ' + fs.length + '…' : '📷 Preparando a foto…');
+      try{ await guardar(k, await comprimir(fs[i])); }catch(e){ nota(e, 'foto'); E[k] = 'A foto não ficou guardada neste celular. Libere espaço e tire de novo.'; pintarTudo(); aviso('⚠ A foto não foi guardada.'); }
+    }
+    espera(null);
+  }
+  async function guardar(k, dataUrl){
+    var v = achar(k) || { k:k, rot:k }, c = ctx(), ts = Date.now(), nome = 'vaga_' + k.replace(/[^\w]+/g, '_') + '.jpg', leg = v.rot;
+    var f = { photoId:null, uid:'f_' + fUid() + '_v' + ts, dataUrl:dataUrl, url:'', ts:ts, ok:false }, fila = naFila();
+    delete E[k];
+    if(fila){
+      await carregar(did());
+      try{ if(typeof ensureDraftSaved === 'function') await ensureDraftSaved(); else await f5Salvar(true); }catch(e){}
+      f.photoId = await PS.savePhoto({ draftId:did(), pointKey:PRE + k, caption:leg, fileName:nome, dataUrl:dataUrl, uploadStatus:'pending', uploadUrl:'', clientTs:ts });
+      f.uid = 'f_' + fUid() + '_' + f.photoId;
+      try{ await PS.updatePhoto(f.photoId, { fotoUid:f.uid, clientTs:ts }); }catch(e){}
+    }
+    var body = { action:'salvarFotoForm', os:c.os || c.os_id || 'SemOS', cliente:c.cliente || 'SemCliente', secao:PRE + k, legenda:leg, nomeArquivo:nome,
+      base64:String(dataUrl).split(',')[1], mimeType:'image/jpeg', categoria:'foto_' + O.tipo, entity_type:O.tipo, os_id:c.os_id || '',
+      maquina_id:c.maquina_id || '', maquina_label:c.maquina_label || '', createdBy:c.createdBy || '', foto_uid:f.uid, client_ts:ts };
+    if(O.corpo){ try{ Object.assign(body, O.corpo()); }catch(e){} }
+    // com OS: a foto só aparece como feita depois de gravada no aparelho E posta na fila; falhou um dos dois, a vaga volta a ficar vazia e diz por quê
+    if(fila){
+      try{ await PS.enqueue({ draftId:did(), kind:'salvarFotoForm', url:GAS_URL, body:body, photoId:f.photoId, label:leg }); }
+      catch(e){ try{ await PS.dropPhoto(f.photoId); }catch(x){} throw e; }
+    }
+    (F[k] = F[k] || []).push(f); delete D.motivos[k]; pintarTudo(); agendar();
+    if(!fila && O.direto){ f.corpo = body; await reenviar(k, f.uid); }
+  }
+  async function reenviar(k, uid){   // sem OS não há fila: a foto que não subiu fica marcada, com o botão de reenviar
+    var f = fotosDe(k).filter(function(x){ return x.uid === uid; })[0]; if(!f || !f.corpo || f.ok || f.indo) return;
+    f.indo = true; f.falhou = false; pintarTudo();
+    try{ var d = await O.direto(f.corpo); f.ok = true; f.url = (d && d.url) || ''; delete f.corpo; }
+    catch(e){ f.falhou = true; nota(e, 'envio direto'); aviso('A foto não subiu. Toque em Reenviar.'); }
+    f.indo = false; pintarTudo();
+  }
+  async function apagar(k, uid, btn){
+    if(selado()) return;
+    if(btn && !btn.classList.contains('armado')){
+      btn.classList.add('armado'); btn.textContent = 'Apagar?';
+      setTimeout(function(){ try{ btn.classList.remove('armado'); btn.textContent = '✕'; }catch(e){} }, 4000); return;
+    }
+    var f = fotosDe(k).filter(function(x){ return x.uid === uid; })[0]; if(!f) return;
+    F[k] = fotosDe(k).filter(function(x){ return x !== f; });
+    pintarTudo(); agendar();
+    if(f.photoId != null && window.PS){
+      try{ var js = await PS.jobsOf(did()); for(var i = 0; i < js.length; i++) if(js[i].kind === 'salvarFotoForm' && js[i].photoId === f.photoId && js[i].status !== 'done') await PS.dropJob(js[i].jobId); }catch(e){}
+      try{ await PS.dropPhoto(f.photoId); }catch(e){}
+    }
+    aviso('Foto apagada');
+  }
+  function sincronizar(){   // a borda da miniatura acompanha a fila (o PCF e o service worker também enviam)
+    clearTimeout(_tmS); _tmS = setTimeout(async function(){
+      try{
+        if(!naFila() || _carDe !== did() || _car) return;
+        var ps = await doDraft(did()), js = await PS.jobsOf(did()), feito = {}, por = {}, mudou = false;
+        js.forEach(function(j){ if(j.photoId != null && j.status === 'done') feito[j.photoId] = 1; });
+        ps.forEach(function(p){ por[p.photoId] = p; });
+        Object.keys(F).forEach(function(k){ F[k].forEach(function(f){ var p = por[f.photoId], ok = !!(feito[f.photoId] || (p && p.uploadStatus === 'ok'));
+          if(p && p.uploadUrl) f.url = p.uploadUrl; if(ok && !f.ok){ f.ok = true; mudou = true; } }); });
+        if(mudou) pintarTudo();
+      }catch(e){}
+    }, 400);
+  }
+
+  // ── medições ──
+  var GRUPOS = {
+    corrente:  { rot:'Corrente em carga', un:'A',  campos:[['r','Fase R'],['s','Fase S'],['t','Fase T']] },
+    tensao:    { rot:'Tensão',            un:'V',  campos:[['r','Fase R'],['s','Fase S'],['t','Fase T']] },
+    isolamento:{ rot:'Isolamento',        un:'MΩ', campos:[['fase_terra','Fase–terra'],['fase_fase','Fase–fase']] }
+  };
+  var ENCH = [['volume_l','Volume do reservatório','L',1],['pressao_ini_bar','Pressão inicial','bar',0],['pressao_fim_bar','Pressão final','bar',0],['tempo_min','Tempo','min',1],['tempo_seg','','s',1]];
+  function md(g){ return D.med[g] || (D.med[g] = {}); }
+  // enchimento: ar livre = volume × (pressão final − inicial) ÷ pressão atmosférica ÷ tempo; litros por minuto → pés cúbicos por minuto
+  function vazaoEnchimento(m){
+    var v = num(m.volume_l, true), a = num(m.pressao_ini_bar), b = num(m.pressao_fim_bar), s = (num(m.tempo_min) || 0) * 60 + (num(m.tempo_seg) || 0);
+    if(a == null && String(m.pressao_ini_bar || '').trim() === '') a = 0;
+    if(!(v > 0) || a == null || b == null || !(b > a) || !(s > 0)) return null;
+    return { pcm:v * (b - a) / PATM / (s / 60) / L_POR_PE3, volume_l:v, pressao_ini_bar:a, pressao_fim_bar:b, tempo_s:Math.round(s * 10) / 10 };
+  }
+  function vazao(){
+    var m = D.med.vazao || {};
+    if(m.nao_medido) return { nao_medido:true, motivo:String(m.motivo || '').trim() };
+    if(m.metodo === 'medidor'){ var x = num(m.valor, true); return x > 0 ? { metodo:'medidor', valor:x, unidade:'pcm' } : null; }
+    if(m.metodo === 'enchimento'){ var e = vazaoEnchimento(m); return e ? { metodo:'enchimento', valor:Math.round(e.pcm * 10) / 10, unidade:'pcm', volume_l:e.volume_l, pressao_ini_bar:e.pressao_ini_bar, pressao_fim_bar:e.pressao_fim_bar, tempo_s:e.tempo_s } : null; }
+    return null;
+  }
+  function medicoes(){
+    var out = { v:VERSAO, momento:(O && O.momento) || '' }, deFora = {};
+    try{ deFora = (O && O.medDoForm && O.medDoForm()) || {}; }catch(e){ nota(e, 'medDoForm'); }
+    ((O && O.med) || []).forEach(function(g){
+      if(O.medSe && !O.medSe(g)) return;
+      if(g === 'vazao'){ var q = vazao(); if(q) out.vazao = q; return; }
+      var m = D.med[g] || {}, G = GRUPOS[g], r = { unidade:G.un }, n = 0;
+      if(m.nao_medido){ out[g] = { nao_medido:true, motivo:String(m.motivo || '').trim() }; return; }
+      G.campos.forEach(function(c){ var x = num(m[c[0]], true); if(x != null){ r[c[0]] = x; n++; } });
+      if(n) out[g] = r;
+    });
+    Object.keys(deFora).forEach(function(g){
+      var G = GRUPOS[g], r = { unidade:G.un }, n = 0;
+      G.campos.forEach(function(c){ var x = num(deFora[g][c[0]]); if(x != null){ r[c[0]] = x; n++; } });
+      if(n) out[g] = r;
+    });
+    return out;
+  }
+  function campo(g, c, rot, un, valor){
+    return '<label class="vg-c"><span>' + esc(rot) + '</span><span class="vg-u"><input type="text" inputmode="decimal" autocomplete="off" data-vg-m="' + g + '.' + c + '" value="' + esc(valor || '') + '" placeholder="0"><i>' + un + '</i></span></label>';
+  }
+  function notaVazao(){
+    var m = D.med.vazao || {}, q = vazao();
+    if(m.metodo === 'enchimento'){
+      if(!q) return { t:'Preencha volume, pressões e tempo: o resultado em pcm aparece aqui.', c:'' };
+      return q.valor <= LIM_PCM ? { t:'Resultado: ' + br(q.valor) + ' pcm. Até 300 pcm o combinado é o medidor de vazão.', c:'al' } : { t:'Resultado: ' + br(q.valor) + ' pcm', c:'ok' };
+    }
+    if(m.metodo === 'medidor' && q) return q.valor > LIM_PCM ? { t:br(q.valor) + ' pcm. Acima de 300 pcm o combinado é o enchimento do reservatório.', c:'al' } : { t:'Vazão: ' + br(q.valor) + ' pcm', c:'ok' };
+    return { t:'', c:'' };
+  }
+  function htmlMed(g){
+    var m = md(g), G = GRUPOS[g], h = '<div class="vg-m" data-vg-g="' + g + '"><div class="vg-mt"><b>' + (g === 'vazao' ? 'Vazão (pcm)' : esc(G.rot) + ' (' + G.un + ')') + '</b>' +
+      '<button type="button" class="vg-nm' + (m.nao_medido ? ' on' : '') + '" data-vg-nm="' + g + '">Não medido</button></div>';
+    if(m.nao_medido) return h + '<input type="text" class="vg-tx" data-vg-m="' + g + '.motivo" value="' + esc(m.motivo || '') + '" placeholder="Por quê?" autocomplete="off">' + (String(m.motivo || '').trim().length < 3 ? '<div class="vg-nt al">Diga o motivo: sem ele a medição continua faltando.</div>' : '') + '</div>';
+    if(g !== 'vazao') return h + '<div class="vg-g3">' + G.campos.map(function(c){ return campo(g, c[0], c[1], G.un, m[c[0]]); }).join('') + '</div></div>';
+    h += '<div class="vg-g2">' + [['medidor','Medidor (até 300 pcm)'],['enchimento','Reservatório (acima de 300 pcm)']].map(function(x){
+      return '<button type="button" class="vg-op' + (m.metodo === x[0] ? ' on' : '') + '" data-vg-met="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    if(m.metodo === 'medidor') h += campo('vazao', 'valor', 'Vazão lida', 'pcm', m.valor);
+    if(m.metodo === 'enchimento') h += '<div class="vg-g2">' + ENCH.slice(0, 3).map(function(c){ return campo('vazao', c[0], c[1], c[2], m[c[0]]); }).join('') +
+      '<div class="vg-g2 vg-tp">' + campo('vazao', 'tempo_min', 'Tempo', 'min', m.tempo_min) + campo('vazao', 'tempo_seg', '\u00a0', 's', m.tempo_seg) + '</div></div>';
+    var n = notaVazao();
+    return h + '<div class="vg-nt ' + n.c + '" id="vgVazaoNota">' + esc(n.t) + '</div></div>';
+  }
+  function htmlMeds(){ return (O.medTitulo === false ? '' : '<h2>📏 Medições</h2>') + O.med.map(htmlMed).join(''); }
+  function pintarMed(){
+    var h = O && O.med && O.med.length ? $(O.medHost || 'vagasMed') : null; if(!h) return;
+    var html = htmlMeds(); if(h._h === html) return;   // nada mudou: o botão debaixo do dedo não sai do lugar
+    if(h.contains(document.activeElement) && h._h) return;   // quem está digitando não perde o cursor
+    h.className = (O.medTitulo === false ? 'vg-solta' : 'vg-card'); h.innerHTML = html; h._h = html;
+  }
+
+  // ── pintura das vagas ──
+  function htmlVaga(v, naPergunta){
+    var fs = fotosDe(v.k), mt = motivoDe(v.k), ruim = fs.filter(function(f){ return f.falhou; }), est = ruim.length ? 'obr' : fs.length ? 'ok' : (mt ? 'mot' : (v.obrig ? 'obr' : ''));
+    return '<div class="vg-r"><b>' + esc(naPergunta ? 'Foto da falha' : v.rot) + '</b><span class="vg-s ' + est + '">' + (ruim.length ? '⚠ não enviada' : fs.length ? '✓ ' + (fs.length > 1 ? fs.length + ' fotos' : 'foto') : mt ? 'sem foto' : v.obrig ? 'obrigatória' : 'opcional') + '</span></div>' +
+      (v.dica ? '<div class="vg-d">' + esc(v.dica) + '</div>' : '') +
+      (E[v.k] ? '<div class="vg-d vg-er">⚠ ' + esc(E[v.k]) + '</div>' : '') +
+      ruim.map(function(f){ return '<button type="button" class="vg-b no-print" style="width:100%;margin-top:8px" data-vg-re="' + esc(v.k) + '" data-u="' + esc(f.uid) + '">↻ Reenviar a foto</button>'; }).join('') +
+      (mt && !fs.length ? '<div class="vg-d">Não foi possível: ' + esc(mt) + ' <button type="button" class="vg-lk no-print" data-vg-lm="' + esc(v.k) + '">desfazer</button></div>' : '') +
+      (fs.length ? '<div class="vg-fs">' + fs.map(function(f){ return '<span class="vg-f"><img alt="" class="' + (f.ok ? 'ok' : '') + '" src="' + esc(f.dataUrl) + '"><button type="button" class="vg-x no-print" aria-label="Apagar esta foto" data-vg-x="' + esc(v.k) + '" data-u="' + esc(f.uid) + '">✕</button></span>'; }).join('') + '</div>' : '') +
+      '<div class="vg-g2 no-print"><button type="button" class="vg-b" data-vg-cam="' + esc(v.k) + '">📷 Câmera</button><button type="button" class="vg-b" data-vg-gal="' + esc(v.k) + '">🖼 Galeria</button></div>';
+  }
+  function porHtml(el, html){ if(el && el._h !== html){ el.innerHTML = html; el._h = html; } }
+  function pintarVagas(){
+    var l = lista(), dentro = {}, host = $((O && O.host) || 'vagasHost');
+    // 1) as de falha, embaixo da pergunta
+    l.forEach(function(v){
+      var a = null; try{ a = v.ancora ? v.ancora() : null; }catch(e){}
+      if(!a) return;
+      dentro[v.k] = 1;
+      var el = a.querySelector(':scope > [data-vg-in]');
+      if(!el){ el = document.createElement('div'); el.className = 'vg-v vg-in'; a.appendChild(el); }
+      el.setAttribute('data-vg-in', v.k); porHtml(el, htmlVaga(v, true));
+    });
+    [].slice.call(document.querySelectorAll('[data-vg-in]')).forEach(function(e){ if(!dentro[e.getAttribute('data-vg-in')]) e.remove(); });
+    // 2) o cartão
+    if(!host) return;
+    var soltas = l.filter(function(v){ return !v.ancora && !v.par; }), gs = [];
+    soltas.forEach(function(v){ if(gs.indexOf(v.grupo || '') < 0) gs.push(v.grupo || ''); });
+    var chave = JSON.stringify([gs, soltas.map(function(v){ return v.k; }), D.pares.map(function(p){ return p.uid; })]);
+    if(host._chave !== chave){
+      host._chave = chave; host.className = soltas.length || O.pares ? 'vg-card' : '';
+      host.innerHTML = (soltas.length || O.pares ? '<h2>' + esc(O.titulo || '📷 Fotos') + '</h2>' : '') + gs.map(function(g){
+        return (g ? '<h3>' + esc(g) + '</h3>' : '') + '<div class="vg-gr">' + soltas.filter(function(v){ return (v.grupo || '') === g; }).map(function(v){ return '<div class="vg-v" data-vg-k="' + esc(v.k) + '"></div>'; }).join('') + '</div>'; }).join('') +
+        (O.pares ? '<h3>' + esc(O.pares.grupo) + '</h3>' + D.pares.map(function(p){
+          return '<div class="vg-p"><div class="vg-pt"><input type="text" class="vg-tx" data-vg-pn="' + p.uid + '" value="' + esc(p.nome || '') + '" placeholder="Qual peça? Ex.: eixo do motor" autocomplete="off">' +
+            '<button type="button" class="vg-lk no-print" data-vg-px="' + p.uid + '">Tirar</button></div><div class="vg-gr">' + O.pares.lados.map(function(s){ return '<div class="vg-v" data-vg-k="' + O.pares.id + '.' + p.uid + '.' + s[0] + '"></div>'; }).join('') + '</div></div>'; }).join('') +
+          '<button type="button" class="vg-add no-print" data-vg-pa="1">＋ ' + esc(O.pares.rot) + '</button>' : '');
+    }
+    [].slice.call(host.querySelectorAll('[data-vg-k]')).forEach(function(el){ var k = el.getAttribute('data-vg-k'), v = l.filter(function(x){ return x.k === k; })[0]; if(v) porHtml(el, htmlVaga(v)); });
+  }
+  function pintarTudo(){ if(!O) return; try{ pintarVagas(); }catch(e){ nota(e, 'pintar'); } try{ pintarMed(); }catch(e){ nota(e, 'medições'); } try{ pintarFolha(); }catch(e){ nota(e, 'folha'); } }
+  function render(){ clearTimeout(_tmR); _tmR = setTimeout(pintarTudo, 30); }
+
+  // ── a folha do Concluir ──
+  var ATALHOS = ['Sem acesso ao local', 'Já estava desmontada', 'Não se aplica a esta máquina'];
+  function abrirFolha(l, seguir){
+    fecharFolha();
+    var ov = document.createElement('div'); ov.className = 'vg-ov no-print'; ov.id = 'vgFolha';
+    ov.innerHTML = '<div class="vg-sh" role="dialog" aria-label="Fotos obrigatórias"><h2>Fotos obrigatórias</h2><div class="vg-d" id="vgFalta"></div><div class="vg-ls">' + l.map(function(v){
+      return '<div class="vg-v" data-vg-fk="' + esc(v.k) + '"><div data-vg-t="1"></div><div class="vg-mo"><div class="vg-d">Não foi possível? Diga o motivo:</div>' +
+        '<div class="vg-at">' + ATALHOS.map(function(a){ return '<button type="button" data-vg-at="' + esc(v.k) + '">' + esc(a) + '</button>'; }).join('') + '</div>' +
+        '<input type="text" class="vg-tx" maxlength="200" data-vg-mo="' + esc(v.k) + '" value="' + esc(D.motivos[v.k] || '') + '" placeholder="Motivo" autocomplete="off"></div></div>'; }).join('') +
+      '</div><button type="button" class="vg-add" id="vgRepetir" style="display:none"></button>' +
+      '<div class="vg-g2 vg-pe"><button type="button" class="vg-b" id="vgVoltar">Voltar</button><button type="button" class="vg-b vg-go" id="vgSeguir">✓ Concluir</button></div></div>';
+    document.body.appendChild(ov); _folha = { ks:l.map(function(v){ return v.k; }), l:l, seguir:seguir }; pintarFolha();
+  }
+  function fecharFolha(){ var o = $('vgFolha'); if(o) o.remove(); _folha = null; }
+  function pintarFolha(){
+    if(!_folha || !$('vgFolha')) return;
+    var falta = 0, ultimo = '';
+    [].slice.call(document.querySelectorAll('[data-vg-fk]')).forEach(function(el){
+      var k = el.getAttribute('data-vg-fk'), v = achar(k) || _folha.l.filter(function(x){ return x.k === k; })[0], ok = !vazia(v);
+      if(!ok) falta++; else if(motivoDe(k)) ultimo = ultimo || motivoDe(k);
+      porHtml(el.querySelector('[data-vg-t]'), htmlVaga(v)); el.classList.toggle('feita', ok);
+      el.querySelector('.vg-mo').style.display = fotosDe(k).length ? 'none' : '';
+    });
+    $('vgFalta').textContent = falta ? (falta === 1 ? 'Falta 1: tire a foto ou diga por que não deu.' : 'Faltam ' + falta + ': tire a foto ou diga por que não deu.') : 'Tudo certo. Pode concluir.';
+    var s = $('vgSeguir'); s.disabled = !!falta;
+    var r = $('vgRepetir'), rep = falta && ultimo; r.style.display = rep ? '' : 'none';
+    if(rep){ r.textContent = 'Usar “' + ultimo + '” ' + (falta === 1 ? 'na que falta' : 'nas ' + falta + ' que faltam'); r._m = ultimo; }
+  }
+
+  // ── toques e digitação (um ouvinte só) ──
+  function tocou(e){
+    var t = e.target && e.target.closest ? e.target.closest('button') : null; if(!t) return;
+    var a = function(n){ return t.getAttribute(n); };
+    if(a('data-vg-cam') != null) return escolher(a('data-vg-cam'), false);
+    if(a('data-vg-gal') != null) return escolher(a('data-vg-gal'), true);
+    if(a('data-vg-x') != null) return apagar(a('data-vg-x'), a('data-u'), t);
+    if(a('data-vg-re') != null) return reenviar(a('data-vg-re'), a('data-u'));
+    if(t.id === 'vgVoltar'){ var k0 = _folha && _folha.l.filter(vazia)[0]; fecharFolha(); if(k0) irAte(k0.k); return; }
+    if(t.id === 'vgSeguir'){ if(t.disabled || !_folha) return; var s = _folha.seguir; fecharFolha(); agendar(); return s(); }
+    if(selado()) return;
+    if(t.id === 'vgRepetir'){ _folha.l.forEach(function(v){ if(vazia(v)) porMotivo(v.k, t._m); }); }
+    else if(a('data-vg-at') != null) porMotivo(a('data-vg-at'), t.textContent);
+    else if(a('data-vg-lm') != null) delete D.motivos[a('data-vg-lm')];
+    else if(a('data-vg-met') != null) md('vazao').metodo = a('data-vg-met');
+    else if(a('data-vg-nm') != null){ var m = md(a('data-vg-nm')); m.nao_medido = !m.nao_medido; }
+    else if(a('data-vg-pa') != null) D.pares.push({ uid:Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome:'' });
+    else if(a('data-vg-px') != null){
+      var u = a('data-vg-px');
+      if(O.pares.lados.some(function(s){ return fotosDe(O.pares.id + '.' + u + '.' + s[0]).length; })){ aviso('Apague as fotos desta peça antes de tirá-la da lista.'); return; }
+      D.pares = D.pares.filter(function(p){ return p.uid !== u; });
+    } else return;
+    try{ document.activeElement.blur(); }catch(x){}
+    pintarTudo(); agendar();
+  }
+  function porMotivo(k, m){ D.motivos[k] = m; var i = document.querySelector('[data-vg-mo="' + k + '"]'); if(i) i.value = m; }
+  function digitou(e){
+    var t = e.target; if(!t || !t.getAttribute) return;
+    var m = t.getAttribute('data-vg-m'), mo = t.getAttribute('data-vg-mo'), pn = t.getAttribute('data-vg-pn');
+    if(m){ var p = m.split('.'); md(p[0])[p[1]] = t.value; if(p[0] === 'vazao' && $('vgVazaoNota')){ var n = notaVazao(); $('vgVazaoNota').textContent = n.t; $('vgVazaoNota').className = 'vg-nt ' + n.c; } var hm = $(O.medHost || 'vagasMed'); if(hm) hm._h = htmlMeds(); }
+    else if(mo){ D.motivos[mo] = t.value; pintarFolha(); }
+    else if(pn){ D.pares.forEach(function(x){ if(x.uid === pn) x.nome = t.value; }); pintarVagas(); }
+    else return;
+    agendar();
+  }
+  function irAte(k){
+    var el = document.querySelector('[data-vg-k="' + k + '"],[data-vg-in="' + k + '"]'); if(!el) return;
+    try{ var c = el.closest('.collapsed'); if(c) c.classList.remove('collapsed'); el.scrollIntoView({ behavior:'smooth', block:'center' }); }catch(e){}
+  }
+
+  // ── a saída ──
+  function resumo(){
+    var out = {};
+    lista().forEach(function(v){
+      var fs = fotosDe(v.k), m = motivoDe(v.k); if(!fs.length && !m && !v.obrig) return;
+      var r = { rotulo:v.rot, momento:v.momento || (O && O.momento) || '', obrigatoria:!!v.obrig, fotos:fs.map(function(f){ return { foto_uid:f.uid, client_ts:f.ts }; }), motivo:fs.length ? '' : m };
+      if(v.par){ r.item = v.item; r.lado = v.lado; }
+      if(v.resposta){ r.pergunta = v.pergunta || v.rot; r.resposta = v.resposta; }
+      out[v.k] = r;
+    });
+    return out;
+  }
+  function refs(){
+    var out = [], l = {}; lista().forEach(function(v){ l[v.k] = v.rot; });
+    Object.keys(F).forEach(function(k){ if(l[k] == null) return; F[k].forEach(function(f){ out.push({ url:f.url || null, fileName:'vaga_' + k.replace(/[^\w]+/g, '_') + '.jpg', secao:PRE + k, caption:l[k], status:f.ok ? 'ok' : 'pending', foto_uid:f.uid, client_ts:f.ts }); }); });
+    return out;
+  }
+  function juntar(fj, novas){   // fotos_json é lista em todos e objeto por seção no Form 02
+    if(Array.isArray(fj)) return fj.filter(function(f){ return String((f && f.secao) || '').indexOf(PRE) !== 0; }).concat(novas);
+    if(fj && typeof fj === 'object'){ var o = {}; Object.keys(fj).forEach(function(k){ if(k.indexOf(PRE) !== 0) o[k] = fj[k]; }); novas.forEach(function(f){ (o[f.secao] = o[f.secao] || []).push(f); }); return o; }
+    return novas.length ? novas : fj;
+  }
+  function porNoCorpo(b){
+    if(!O) return;
+    var c = b.campos_json, txt = typeof c === 'string'; if(txt) c = JSON.parse(c);
+    if(!c || typeof c !== 'object') return;
+    c = Object.assign({}, c, { vagas:resumo(), medicoes:medicoes() });
+    b.campos_json = txt ? JSON.stringify(c) : c;
+    b.fotos_json = juntar(b.fotos_json, refs());
+  }
+  function contar(){   // para o "sozinho na oficina" do TLIB: medições e fotos obrigatórias (a com motivo não conta)
+    var m = { total:0, preenchidas:0 }, f = { pontos:0, com_foto:0 }, x = medicoes();
+    ((O && O.med) || []).forEach(function(g){
+      var r = x[g]; if(r && r.nao_medido){ if(r.motivo.length >= 3) return; r = null; }   // sem o motivo, continua faltando
+      if(g === 'vazao'){ m.total++; if(r) m.preenchidas++; return; }
+      GRUPOS[g].campos.forEach(function(c){ m.total++; if(r && r[c[0]] != null) m.preenchidas++; });
+    });
+    lista().forEach(function(v){ if(!v.obrig || (motivoDe(v.k) && !fotosDe(v.k).length)) return; f.pontos++; if(fotosDe(v.k).length) f.com_foto++; });
+    return { medicoes:m, fotos:f };
+  }
+
+  // ── o novo teste depois de um reprovado: o que é DO TESTE começa em branco; o que é da máquina (`fica`) ou da execução continua ──
+  // quem chama grava o rascunho depois. A foto já enviada, ou ainda na fila (o corpo do envio tem os bytes), não se perde: só sai deste rascunho.
+  async function novoTeste(){
+    var ks = lista().filter(function(v){ return !v.fica && /^(teste|pronta)$/.test(v.momento || (O && O.momento) || ''); }).map(function(v){ return v.k; }), ids = [];
+    ks.forEach(function(k){ fotosDe(k).forEach(function(f){ if(f.photoId != null) ids.push(f.photoId); }); delete F[k]; delete D.motivos[k]; delete E[k]; });
+    D.med = {}; pintarTudo();
+    for(var i = 0; i < ids.length; i++){ try{ await PS.dropPhoto(ids[i]); }catch(e){} }
+  }
+
+  // ── o laudo ──
+  function pdf(L, opt){
+    opt = opt || {}; var secoes = 0;
+    function titulo(t){ if(opt.n) L.h1(opt.n + secoes, t); else if(typeof L.banda === 'function') L.banda(t); else L.h1(90 + secoes, t); secoes++; }
+    try{
+      var x = medicoes(), linhas = [];
+      ['vazao','corrente','tensao','isolamento'].forEach(function(g){
+        var r = x[g]; if(!r || (O.med || []).indexOf(g) < 0) return;
+        var rot = g === 'vazao' ? 'Vazão' : GRUPOS[g].rot;
+        if(r.nao_medido){ linhas.push([rot, 'não medido', r.motivo || '—']); return; }
+        if(g === 'vazao'){ linhas.push([rot, br(r.valor) + ' pcm', r.metodo === 'medidor' ? 'Medidor de vazão' : 'Enchimento de reservatório: ' + br(r.volume_l) + ' L, de ' + br(r.pressao_ini_bar, 2) + ' a ' + br(r.pressao_fim_bar, 2) + ' bar em ' + br(r.tempo_s) + ' s']); return; }
+        GRUPOS[g].campos.forEach(function(c){ if(r[c[0]] != null) linhas.push([rot + ' — ' + c[1], br(r[c[0]], 2) + ' ' + r.unidade, '']); });
+      });
+      if(linhas.length){ titulo('Medições'); L.tabela(['Medição','Valor','Como foi medido'], [70,34,76], linhas); }
+      var l = lista(), com = l.filter(function(v){ return fotosDe(v.k).length; }), sem = l.filter(function(v){ return !fotosDe(v.k).length && motivoDe(v.k); });
+      if(com.length || sem.length){
+        titulo(opt.titulo || (O && O.tituloPdf) || 'Registro fotográfico por vaga');
+        if(com.length) L.figuras([].concat.apply([], com.map(function(v){ return fotosDe(v.k).filter(function(f){ return f.dataUrl; }).map(function(f){ return { dataUrl:f.dataUrl, legenda:v.rot }; }); })));
+        if(sem.length) L.tabela(['Foto não tirada','Motivo'], [80,100], sem.map(function(v){ return [v.rot, motivoDe(v.k)]; }));
+      }
+    }catch(e){ nota(e, 'laudo'); }
+    return secoes;
+  }
+
+  var CSS = '.vg-card{background:var(--card,var(--bg-card,#1e293b));border:1px solid var(--border,#334155);border-radius:var(--radius,12px);padding:14px;margin:12px 0;color:var(--text,var(--text-primary,#e2e8f0))}' +
+    '.vg-card h2,.vg-sh h2{font-size:16px;margin:0 0 8px}.vg-card h3{font-size:13.5px;margin:14px 0 6px;color:var(--muted,#94a3b8)}' +
+    '.vg-gr{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}@media(min-width:620px){.vg-gr{grid-template-columns:repeat(2,minmax(0,1fr))}}' +
+    '.vg-v{border:1px solid var(--border,#334155);border-radius:10px;padding:10px;background:var(--bg,var(--bg-app,#0f172a));color:var(--text,var(--text-primary,#e2e8f0));min-width:0}.vg-in{margin-top:8px;border-left:3px solid var(--red,#ef4444)}.vg-v.feita{border-color:var(--green,#22c55e)}' +
+    '.vg-r{display:flex;gap:8px;justify-content:space-between;align-items:flex-start;font-size:14px}.vg-r b{min-width:0;overflow-wrap:anywhere}.vg-s{flex:none;font-size:12px;color:var(--muted,#94a3b8)}.vg-s.obr{color:#fbbf24;font-weight:700}.vg-s.ok{color:#4ade80;font-weight:700}' +
+    '.vg-d{font-size:12.5px;line-height:1.4;color:var(--muted,#94a3b8);margin-top:4px;overflow-wrap:anywhere}' +
+    '.vg-er{color:#fca5a5}.vg-g2,.vg-g3{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.vg-g3{grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}.vg-tp{margin:0;gap:4px}' +
+    '.vg-b,.vg-op,.vg-add,.vg-nm,.vg-at button{min-height:46px;border-radius:10px;border:1px solid var(--border,#334155);background:var(--elev,var(--bg-section,#243349));color:inherit;font:700 14px/1.2 inherit;font-family:inherit;cursor:pointer;padding:8px}' +
+    '.vg-b:active,.vg-op:active,.vg-add:active,.vg-nm:active,.vg-at button:active,.vg-x:active{opacity:.7;transform:scale(.98)}' +
+    '.vg-op.on,.vg-nm.on{border-color:var(--brand,#f58220);box-shadow:inset 0 0 0 1px var(--brand,#f58220)}' +
+    '.vg-add{width:100%;margin-top:10px;border-style:dashed;border-color:var(--brand,#f58220)}.vg-nm{min-height:40px;font-size:12.5px;font-weight:600}' +
+    '.vg-go{background:#16a34a;border-color:#16a34a;color:#fff}.vg-go:disabled{opacity:.4}' +
+    '.vg-lk{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;font-size:12.5px;padding:10px 6px;cursor:pointer}' +
+    '.vg-fs{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px}.vg-f{position:relative}.vg-f img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:2px solid #f59e0b;display:block}.vg-f img.ok{border-color:#22c55e}' +
+    '.vg-x{position:absolute;top:-10px;right:-10px;min-width:30px;height:30px;border-radius:15px;border:1px solid #475569;background:#0b1220;color:#e2e8f0;font-size:12.5px;padding:0 6px;cursor:pointer}.vg-x.armado{background:#b91c1c;color:#fff}' +
+    '.vg-m{padding:10px 0;border-top:1px solid var(--border,#334155)}.vg-m:first-of-type{border-top:0}.vg-mt{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}' +
+    '.vg-c{display:block;margin:0;min-width:0;font-size:12.5px;color:var(--muted,#94a3b8)}.vg-u{display:flex;align-items:center;gap:6px;margin-top:3px}.vg-u i{font-style:normal;font-size:12.5px}' +
+    '.vg-u input,.vg-tx{width:100%;min-width:0;box-sizing:border-box;min-height:44px;border-radius:8px;border:1px solid var(--border,#334155);background:var(--bg,var(--bg-app,#0f172a));color:var(--text,var(--text-primary,#f1f5f9));font-size:16px;font-family:inherit;padding:8px}.vg-tx{margin-top:8px}' +
+    '.vg-nt{font-size:13px;margin-top:8px;color:var(--muted,#94a3b8)}.vg-nt.ok{color:#4ade80;font-weight:700}.vg-nt.al{color:#fbbf24}' +
+    '.vg-p{border:1px solid var(--border,#334155);border-radius:10px;padding:10px;margin-top:8px}.vg-pt{display:flex;gap:6px;align-items:center;margin-bottom:8px}.vg-pt .vg-tx{margin-top:0}' +
+    '.vg-ov{position:fixed;inset:0;z-index:90000;background:rgba(2,6,23,.72);display:flex;align-items:flex-end;justify-content:center}.vg-sh{width:100%;max-width:640px;max-height:92vh;display:flex;flex-direction:column;box-sizing:border-box;padding:16px;border-radius:16px 16px 0 0;background:var(--card,var(--bg-card,#1e293b));color:var(--text,var(--text-primary,#e2e8f0))}' +
+    '.vg-ls{overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px;padding:2px}.vg-at{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.vg-at button{font-size:12.5px;font-weight:600;min-height:40px}.vg-pe{flex:none}' +
+    '@media print{.vg-ov,.vg-card .no-print,.vg-in .no-print,.vg-op:not(.on),.vg-nm:not(.on),.vg-s.obr{display:none !important}}';
+
+  function init(op){
+    try{
+      O = op || {};
+      if(!$('vgCss')){ var s = document.createElement('style'); s.id = 'vgCss'; s.textContent = CSS; document.head.appendChild(s); }
+      if(!$('vgCam')){
+        var b = document.createElement('div'); b.style.display = 'none';
+        b.innerHTML = '<input type="file" id="vgCam" accept="image/*" capture="environment"><input type="file" id="vgGal" accept="image/*" multiple>'; document.body.appendChild(b);
+        $('vgCam').addEventListener('change', chegou); $('vgGal').addEventListener('change', chegou);
+        document.addEventListener('click', tocou); document.addEventListener('input', digitou);
+      }
+      porta();
+      // o Concluir do formulário passa pela conferência das vagas obrigatórias
+      var n = O.concluir, o0 = window[n];
+      if(typeof o0 === 'function') window[n] = function(){
+        var eu = this, args = arguments, l = [];
+        try{ l = selado() ? [] : faltando(); }catch(e){ nota(e, 'conferência'); }
+        if(!l.length) return o0.apply(eu, args);
+        abrirFolha(l, function(){ return window[n].apply(eu, args); });
+      };
+      // o sender remonta o fotos_json na hora do envio: as fotos das vagas entram com o link já confirmado
+      var fj = window.fotosJsonDoStore;
+      if(typeof fj === 'function') window.fotosJsonDoStore = async function(id, congelado){
+        var r = await fj.apply(this, arguments);
+        try{
+          var velhas = Array.isArray(congelado) ? congelado.filter(function(f){ return String((f && f.secao) || '').indexOf(PRE) === 0; })
+                     : [].concat.apply([], Object.keys(congelado || {}).filter(function(k){ return k.indexOf(PRE) === 0; }).map(function(k){ return congelado[k]; }));
+          if(!velhas.length) return r;
+          var por = {}; (await doDraft(id)).forEach(function(p){ por[p.fotoUid] = p; });
+          return juntar(r, velhas.map(function(f){ var p = por[f.foto_uid]; return p ? Object.assign({}, f, { url:p.uploadUrl || f.url || null, status:p.uploadStatus === 'ok' ? 'ok' : f.status }) : f; }));
+        }catch(e){ return r; }
+      };
+      (O.aoMudar || []).forEach(function(k){ var f = window[k]; if(typeof f === 'function') window[k] = function(){ var r = f.apply(this, arguments); render(); return r; }; });
+      // sem a fila (o envio direto do formulário): o mesmo corpo, com vagas, medições e as fotos
+      var gp = window.gasPostJson;
+      if(typeof gp === 'function') window.gasPostJson = function(b){ try{ if(b && b.action === 'saveFormulario' && b.campos_json) porNoCorpo(b); }catch(e){ nota(e, 'envio direto'); } return gp.apply(this, arguments); };
+      try{ PS.onChange(sincronizar); }catch(e){}
+      pintarTudo();
+      if(naFila()) try{ if(PS.ready()) carregar(did()); }catch(e){}
+    }catch(e){ nota(e, 'init'); }
+    return API;
+  }
+  try{ porta(); }catch(e){ nota(e, 'porta'); }   // já: o rascunho é lido antes do fim da página
+  var API = { versao:VERSAO, init:init, novoTeste:novoTeste, render:render, pdf:pdf, contar:contar, resumo:resumo, medicoes:medicoes, faltando:faltando, temFoto:function(){ return Object.keys(F).some(function(k){ return F[k].length; }); },
+              guardar:guardar, _num:num, _enchimento:vazaoEnchimento, _d:function(){ return D; }, _f:function(){ return F; } };
+  return API;
+})();
+</script>
+<!-- ████ FIM VAGAS_V1 ████ -->
 <script>
 /* ══════════════════════════════════════════════════════════════════════════════
    REAB_V1 · 29/09/2026 · O FORMULÁRIO DIZ A VERDADE SOBRE A TAREFA — E DEIXA CORRIGIR
@@ -4418,6 +4936,7 @@ function lvDocPeritagem(){
     { nome:'', papel:'Cliente / ciência' }
   ]);
 
+  try{ if (window.VAGAS) VAGAS.pdf(L); }catch(eVg){}   // VAGAS_V1 (#340): medições e fotos por vaga
   PGPX.pdf(L);   // 17/09 — ＋ Adicionar item
   L.fecharRodapes();
   return doc;
@@ -6609,5 +7128,26 @@ SALV.init({
 })();
 </script>
 <!-- ████ FIM MAQENV_V1 ████ -->
+<!-- ████ VAGAS_V1 · ligação deste formulário (a única parte que muda) · ProperCare-backlog#340 ████ -->
+<script>
+/* falha = a resposta ruim de cada pergunta Sim/Não (o `p` do esquema, #656), só das que o tipo de unidade mostra; histórico de papel não é foto */
+function f3Falhas(){
+  var l = [];
+  SC.secoes.forEach(function(s){ s.itens.forEach(function(it){
+    if((it.c !== 'sn' && it.c !== 'snnt') || it.k === 'historico' || _itemFora(it) || snSentido(it, state.itens[it.k]) !== 'prob') return;
+    l.push({ k:'falha.' + it.k, rot:'Falha: ' + it.label + (state.itens[it.k] === 'sim' ? ' — Sim' : ' — Não'), pergunta:it.label, resposta:state.itens[it.k] === 'sim' ? 'Sim' : 'Não', grupo:'Falhas', obrig:true,
+      ancora:function(){ var p = document.querySelector('.pills[data-k="' + it.k + '"]'); return p ? p.closest('.item') : null; } });
+  }); });
+  return l;
+}
+VAGAS.init({
+  tipo:'form03', momento:'diagnostico', concluir:'enviar', contexto:function(){ return { os:curOs(), cliente:val('i_cliente'), os_id:_osId, maquina_id:(_maqAtual && _maqAtual.id) || '',
+    maquina_label:_maqAtual ? maqLabel(_maqAtual) : '', createdBy:val('i_tecnico') }; },
+  direto:function(b){ return gasPostJson(b).then(function(d){ if(!d || d.ok !== true) throw new Error((d && d.error) || 'falha no upload'); }); },
+  titulo:'📷 Fotos da peritagem', tituloPdf:'Fotos das falhas',
+  aoMudar:['setItem','setGw','hydrateUI','render'],
+  vagas:f3Falhas
+});
+</script>
 </body>
 </html>
