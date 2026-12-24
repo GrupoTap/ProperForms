@@ -780,13 +780,15 @@
    se o local falhar. A promessa e' memoizada: chamar N vezes baixa 1 vez. */
 function pgpEnsureLibsPDF(){
   if (window._pgpLibsPdfPromise) return window._pgpLibsPdfPromise;
-  function carregar(local, cdn, jaExiste){
+  function carregar(local, cdn, jaExiste, sri){
     if (jaExiste()) return Promise.resolve();
     return new Promise(function(ok, falha){
       var s=document.createElement('script'); s.src=local;
       s.onload=function(){ ok(); };
       s.onerror=function(){
         var c=document.createElement('script'); c.src=cdn;
+        /* SRI (ProperCare-backlog#362): sem o hash certo o navegador recusa a copia do CDN */
+        if (sri){ c.integrity=sri; c.crossOrigin='anonymous'; }
         c.onload=function(){ ok(); };
         c.onerror=function(){ falha(new Error('lib')); };
         document.head.appendChild(c);
@@ -795,7 +797,8 @@ function pgpEnsureLibsPDF(){
     });
   }
   window._pgpLibsPdfPromise = Promise.all([
-    carregar('./jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function(){ return !!window.jspdf; })
+    carregar('./jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function(){ return !!window.jspdf; },
+      'sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==')
     /* 13/08 Gen 4: html2canvas NAO e mais necessario — o laudo e desenhado
        vetorialmente no jsPDF. Sao 198 KB a menos por abertura. */
   ]).catch(function(e){ window._pgpLibsPdfPromise=null; throw e; });
