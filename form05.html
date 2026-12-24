@@ -515,13 +515,15 @@ form05.html — 13/07/2026 — Termo de Desmontagem (novo form ProperForms)
    se o local falhar. A promessa e' memoizada: chamar N vezes baixa 1 vez. */
 function pgpEnsureLibsPDF(){
   if (window._pgpLibsPdfPromise) return window._pgpLibsPdfPromise;
-  function carregar(local, cdn, jaExiste){
+  function carregar(local, cdn, jaExiste, sri){
     if (jaExiste()) return Promise.resolve();
     return new Promise(function(ok, falha){
       var s=document.createElement('script'); s.src=local;
       s.onload=function(){ ok(); };
       s.onerror=function(){
         var c=document.createElement('script'); c.src=cdn;
+        /* SRI (ProperCare-backlog#362): sem o hash certo o navegador recusa a copia do CDN */
+        if (sri){ c.integrity=sri; c.crossOrigin='anonymous'; }
         c.onload=function(){ ok(); };
         c.onerror=function(){ falha(new Error('lib')); };
         document.head.appendChild(c);
@@ -531,7 +533,8 @@ function pgpEnsureLibsPDF(){
   }
   // form05 so usa jsPDF (nao gera captura de tela) — mesmo NOME de funcao, uma lib so.
   window._pgpLibsPdfPromise = Promise.all([
-    carregar('./jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function(){ return !!window.jspdf; })
+    carregar('./jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function(){ return !!window.jspdf; },
+      'sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==')
   ]).catch(function(e){ window._pgpLibsPdfPromise=null; throw e; });
   return window._pgpLibsPdfPromise;
 }
