@@ -6799,9 +6799,11 @@ try{ PMAQ.init({ tipo:'diag_secador', host:'#pmaqHost',
     .row3>div{flex:1 1 45%}
     .dock{padding:10px 10px 12px}
     .fab,.b-fin{padding:13px 8px;font-size:14.5px;white-space:nowrap}
+    .b-fin{white-space:normal;line-height:1.15;padding:6px 8px;min-width:0}   /* #529: rótulo comprido quebra entre as palavras, não sai da tela */
   }
   @media (max-width:340px){
     .lit .pills .pill{font-size:10.5px;padding:6px 1px;letter-spacing:-.1px}
+    .b-fin{font-size:12.5px;padding:6px 4px}
   }
 </style>
 <script>
