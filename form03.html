@@ -4888,7 +4888,7 @@ function lvDocPeritagem(){
     ['Cliente', id.cliente], ['Técnico', id.tecnico],
     ['Equipamento / TAG', id.equipamento], ['Modelo / Série', id.modelo],
     ['Horímetro', id.horimetro]
-  ], { pularVazio:false, kw:44 });
+  ].concat(id.ano ? [['Ano de fabricação', id.ano]] : []), { pularVazio:false, kw:44 });   // #527: ano vazio não imprime linha
 
   /* gateway — era a linha "◆ Tipo de unidade: Parafuso". O losango não existe
      na fonte padrão do jsPDF; virou caixa de opções desenhada. */
