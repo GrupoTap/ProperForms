@@ -635,7 +635,7 @@ function pgpBootAviso(msg){
       <button class="btn-sign" style="width:auto;padding:11px 16px;display:none" id="okFilaBtn" onclick="psAbrirPainel()">📤 Ver envios</button>
     </div>
     <button class="btn-primary" onclick="baixarPdf()">⬇️ Baixar PDF</button>
-    <div class="sub" style="margin-top:14px">O cliente assina no Portal do Cliente: no ProperAdmin, abra o termo nos Documentos e toque em 🖊 Pedir assinatura no portal. A assinatura eletrônica vale juridicamente (Lei 14.063/2020).</div>
+    <div class="sub" id="okPortal" style="margin-top:14px">O cliente assina no Portal do Cliente: no ProperAdmin, em Documentos, toque em 📤 na linha do termo e em 🖊 Pedir assinatura no portal. A assinatura eletrônica vale juridicamente (Lei 14.063/2020).</div>
 
   <!-- ══ SAÍDA PARA O PIPELINE (12/08/2026) — ver bloco JS homônimo ══════ -->
   <button id="btn-voltar-pipeline" style="display:none;width:100%;max-width:420px;margin:16px auto 0;padding:14px 16px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-size:16px;font-weight:700;cursor:pointer">✅ Concluir e voltar ao pipeline</button>
@@ -2473,6 +2473,7 @@ async function gerar(){
   document.getElementById('app').style.display='none';
   document.getElementById('okScreen').style.display='';
   document.getElementById('okSub').textContent = _osId ? 'Salvo na pasta da OS no Drive. ' + CONFERE.dito(window._tarDireta) : 'PDF gerado. Sem OS vinculada, nada foi salvo no sistema.';
+  document.getElementById('okPortal').style.display = _osId ? '' : 'none';   // #529: sem OS o termo não está nos Documentos
   // ══════════════════════════════════════════════════════════════════════════
   // 13/08 (b) — O PDF NÃO ABRE MAIS SOZINHO.
   //
