@@ -3475,8 +3475,17 @@ function prefillFromUrl(p){
   setIfEmpty('i_horimetro',p.get('horimetro')||p.get('hor')||'');
   setIfEmpty('i_ano',p.get('ano')||p.get('year')||'');
 }
+// #527: potência, tensão e corrente do cadastro entram no campo vazio; ao trocar de máquina, sai só o que veio da anterior
+function placaDaMaquina(m, anterior){
+  [['ix_potencia','power'],['ix_tensao_nom','voltage'],['ix_corrente_nom','corrente']].forEach(function(p){
+    var el=document.getElementById(p[0]); if(!el) return;
+    var atual=el.value.trim(), velho=String((anterior && anterior[p[1]]) || '').trim();
+    if(!atual || atual===velho) el.value=String(m[p[1]] || '').trim();
+  });
+}
 function aplicarMaquina(m){
   if(!m) return;
+  placaDaMaquina(m, null);
   _maqAtual=m;
   setIfEmpty('i_equip',maqEquip(m));
   setIfEmpty('i_modelo',maqModelo(m));
@@ -3486,6 +3495,7 @@ function aplicarMaquina(m){
 function selMaquina(){
   var idx=document.getElementById('i_maqSel').value; if(idx==='') return;
   var m=_maquinas[parseInt(idx,10)]; if(!m) return;
+  placaDaMaquina(m, _maqAtual);
   _maqAtual=m;
   // seleção manual sobrescreve os campos de máquina
   document.getElementById('i_equip').value=maqEquip(m);
@@ -4818,7 +4828,10 @@ function lvDocPeritagem(){
     ['Cliente', id.cliente], ['Técnico', id.tecnico],
     ['Equipamento / TAG', id.equipamento], ['Modelo / Série', id.modelo],
     ['Horímetro', id.horimetro]
-  ], { pularVazio:false, kw:44 });
+  ].concat(id.ano ? [['Ano de fabricação', id.ano]] : []), { pularVazio:false, kw:44 });   // #527: ano vazio não imprime linha
+  /* #527: a placa do motor era coletada e não saía no laudo; campo vazio não imprime linha */
+  var placa = SC.idExtra.filter(function(f){ return id[f.k]; }).map(function(f){ return [f.label, id[f.k]]; });
+  if (placa.length){ L.banda('Dados de placa do motor'); L.kv(placa, { kw:44 }); }
 
   /* gateway — era a linha "◆ Tipo de unidade: Parafuso". O losango não existe
      na fonte padrão do jsPDF; virou caixa de opções desenhada. */
