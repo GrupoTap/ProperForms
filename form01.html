@@ -2853,7 +2853,7 @@ async function enviar(){
   var _bv = document.getElementById('btnVoltarOS'); if (_bv) _bv.style.display='none';   // 24/08 (F3)
   document.getElementById('app').style.display='none';
   document.getElementById('okScreen').style.display='';
-  document.getElementById('okSub').textContent = _osId ? CONFERE.dito(window._tarDireta) : 'Fotos salvas no Drive — gere o PDF. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
+  document.getElementById('okSub').textContent = _osId ? CONFERE.dito(window._tarDireta) : 'Fotos salvas no Drive. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
   prepararTelaFinal(!!(_osId && window._tarDireta && window._tarDireta.concluida === false));   // #525
 }
 

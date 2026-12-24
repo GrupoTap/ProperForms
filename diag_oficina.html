@@ -1064,7 +1064,7 @@ function pgpBootAviso(msg){
 <div class="dock" id="dock">
   <div class="dock-row">
     <button class="fab" onclick="abrirGaveta()">＋ Adicionar item</button>
-    <button class="b-fin" id="btnEnviar" onclick="enviar()">✓ Concluir OS</button>
+    <button class="b-fin" id="btnEnviar" onclick="enviar()">✓ Concluir diagnóstico</button>
   </div>
 </div>
 
@@ -3930,7 +3930,7 @@ async function enviar(){
   if(btn && btn.dataset.pgpBusy==='1') return;
   if(btn) btn.dataset.pgpBusy='1';
   btn.disabled=true; btn.textContent='Concluindo…'; if(btn) btn.classList.add('is-busy');
-  pgpEsperaLonga('📤 Concluindo a OS genérica…');
+  pgpEsperaLonga('📤 Concluindo o diagnóstico…');
   await ensureDraftSaved();
   if(_osId){
     var _sess=null; try{ _sess=JSON.parse(localStorage.getItem('proper_session')||'null'); }catch(e){}
@@ -3974,7 +3974,7 @@ async function enviar(){
   document.getElementById('app').style.display='none';
   document.getElementById('dock').style.display='none';
   pgpEsperaLonga(null);   // 13/08 (perf): terminou — o badge da fila assume daqui
-  if(btn){ btn.classList.remove('is-busy'); delete btn.dataset.pgpBusy; btn.disabled=false; btn.textContent='✓ Concluir OS'; }
+  if(btn){ btn.classList.remove('is-busy'); delete btn.dataset.pgpBusy; btn.disabled=false; btn.textContent='✓ Concluir diagnóstico'; }
   document.getElementById('okScreen').style.display='';
   atualizarOkScreen();
   PS.pump();
@@ -6823,9 +6823,11 @@ try{ PMAQ.init({ tipo:'diag_oficina', host:'#pmaqHost',
     .row3>div{flex:1 1 45%}
     .dock{padding:10px 10px 12px}
     .fab,.b-fin{padding:13px 8px;font-size:14.5px;white-space:nowrap}
+    .b-fin{white-space:normal;line-height:1.15;padding:6px 8px;min-width:0}   /* #529: rótulo comprido quebra entre as palavras, não sai da tela */
   }
   @media (max-width:340px){
     .lit .pills .pill{font-size:10.5px;padding:6px 1px;letter-spacing:-.1px}
+    .b-fin{font-size:12.5px;padding:6px 4px}
   }
 </style>
 <script>
