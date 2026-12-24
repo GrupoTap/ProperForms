@@ -555,6 +555,8 @@ function pgpEnsureHtml2Canvas(){
     s.onerror=function(){
       var c=document.createElement('script');
       c.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+      /* SRI (ProperCare-backlog#362): a copia do CDN so roda se for byte a byte a 1.4.1 */
+      c.integrity='sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA=='; c.crossOrigin='anonymous';
       c.onload=function(){ ok(); };
       c.onerror=function(){ window._pgpH2cPromise=null; falha(new Error('lib')); };
       document.head.appendChild(c);
@@ -565,13 +567,15 @@ function pgpEnsureHtml2Canvas(){
 }
 function pgpEnsureLibsPDF(){
   if (window._pgpLibsPdfPromise) return window._pgpLibsPdfPromise;
-  function carregar(local, cdn, jaExiste){
+  function carregar(local, cdn, jaExiste, sri){
     if (jaExiste()) return Promise.resolve();
     return new Promise(function(ok, falha){
       var s=document.createElement('script'); s.src=local;
       s.onload=function(){ ok(); };
       s.onerror=function(){
         var c=document.createElement('script'); c.src=cdn;
+        /* SRI (ProperCare-backlog#362): sem o hash certo o navegador recusa a copia do CDN */
+        if (sri){ c.integrity=sri; c.crossOrigin='anonymous'; }
         c.onload=function(){ ok(); };
         c.onerror=function(){ falha(new Error('lib')); };
         document.head.appendChild(c);
@@ -587,7 +591,8 @@ function pgpEnsureLibsPDF(){
      proprio `pgpPaginarPdf` ja faz isso na guarda dele.
      ═══════════════════════════════════════════════════════════════════════ */
   window._pgpLibsPdfPromise = Promise.all([
-    carregar('./jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function(){ return !!window.jspdf; })
+    carregar('./jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function(){ return !!window.jspdf; },
+      'sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==')
   ]).catch(function(e){ window._pgpLibsPdfPromise=null; throw e; });
   return window._pgpLibsPdfPromise;
 }
@@ -2796,7 +2801,7 @@ async function enviar(){
   else { pgpEsperaLonga(null); }
   document.getElementById('app').style.display='none';
   const ok=document.getElementById('okScreen'); ok.style.display='';
-  document.getElementById('okSub').textContent=_osId?CONFERE.dito(window._tarDireta)+' Gere o PDF para anexar ao laudo.':'Fotos salvas no Drive — gere o PDF. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
+  document.getElementById('okSub').textContent=_osId?CONFERE.dito(window._tarDireta):'Fotos salvas no Drive — gere o PDF. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
   prepararTelaFinal(!!(_osId && window._tarDireta && window._tarDireta.concluida === false));   // #525
 }
 
