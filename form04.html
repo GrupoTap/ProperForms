@@ -2796,7 +2796,7 @@ async function enviar(){
   else { pgpEsperaLonga(null); }
   document.getElementById('app').style.display='none';
   const ok=document.getElementById('okScreen'); ok.style.display='';
-  document.getElementById('okSub').textContent=_osId?CONFERE.dito(window._tarDireta)+' Gere o PDF para anexar ao laudo.':'Fotos salvas no Drive — gere o PDF. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
+  document.getElementById('okSub').textContent=_osId?CONFERE.dito(window._tarDireta):'Fotos salvas no Drive — gere o PDF. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
   prepararTelaFinal(!!(_osId && window._tarDireta && window._tarDireta.concluida === false));   // #525
 }
 

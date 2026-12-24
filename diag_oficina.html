@@ -1059,7 +1059,7 @@ function pgpBootAviso(msg){
 <div class="dock" id="dock">
   <div class="dock-row">
     <button class="fab" onclick="abrirGaveta()">＋ Adicionar item</button>
-    <button class="b-fin" id="btnEnviar" onclick="enviar()">✓ Concluir OS</button>
+    <button class="b-fin" id="btnEnviar" onclick="enviar()">✓ Concluir diagnóstico</button>
   </div>
 </div>
 
@@ -3925,7 +3925,7 @@ async function enviar(){
   if(btn && btn.dataset.pgpBusy==='1') return;
   if(btn) btn.dataset.pgpBusy='1';
   btn.disabled=true; btn.textContent='Concluindo…'; if(btn) btn.classList.add('is-busy');
-  pgpEsperaLonga('📤 Concluindo a OS genérica…');
+  pgpEsperaLonga('📤 Concluindo o diagnóstico…');
   await ensureDraftSaved();
   if(_osId){
     var _sess=null; try{ _sess=JSON.parse(localStorage.getItem('proper_session')||'null'); }catch(e){}
@@ -3969,7 +3969,7 @@ async function enviar(){
   document.getElementById('app').style.display='none';
   document.getElementById('dock').style.display='none';
   pgpEsperaLonga(null);   // 13/08 (perf): terminou — o badge da fila assume daqui
-  if(btn){ btn.classList.remove('is-busy'); delete btn.dataset.pgpBusy; btn.disabled=false; btn.textContent='✓ Concluir OS'; }
+  if(btn){ btn.classList.remove('is-busy'); delete btn.dataset.pgpBusy; btn.disabled=false; btn.textContent='✓ Concluir diagnóstico'; }
   document.getElementById('okScreen').style.display='';
   atualizarOkScreen();
   PS.pump();

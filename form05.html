@@ -634,8 +634,8 @@ function pgpBootAviso(msg){
     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:0 0 14px">
       <button class="btn-sign" style="width:auto;padding:11px 16px;display:none" id="okFilaBtn" onclick="psAbrirPainel()">📤 Ver envios</button>
     </div>
-    <button class="btn-primary" onclick="baixarPdf()">⬇️ Baixar PDF (para enviar pela Assinafy)</button>
-    <div class="sub" style="margin-top:14px">Envie o PDF ao cliente pela Assinafy (assinatura eletrônica). O link chega por e-mail e vale juridicamente (Lei 14.063/2020).</div>
+    <button class="btn-primary" onclick="baixarPdf()">⬇️ Baixar PDF</button>
+    <div class="sub" style="margin-top:14px">O cliente assina no Portal do Cliente: no ProperAdmin, abra o termo nos Documentos e toque em 🖊 Pedir assinatura no portal. A assinatura eletrônica vale juridicamente (Lei 14.063/2020).</div>
 
   <!-- ══ SAÍDA PARA O PIPELINE (12/08/2026) — ver bloco JS homônimo ══════ -->
   <button id="btn-voltar-pipeline" style="display:none;width:100%;max-width:420px;margin:16px auto 0;padding:14px 16px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-size:16px;font-weight:700;cursor:pointer">✅ Concluir e voltar ao pipeline</button>
@@ -2298,7 +2298,7 @@ const RESPONS = [
   'O cliente também reconhece que, a partir da devolução, o risco e responsabilidade sobre o equipamento retornam integralmente à sua posse.',
   'O cliente está ciente de que o equipamento será desmontado para diagnóstico técnico e que o retorno à condição anterior poderá não ser possível sem a execução do serviço orçado.'
 ];
-const ASSINAFY = 'Este documento será encaminhado ao cliente para assinatura eletrônica por meio da plataforma Assinafy (www.assinafy.com.br). O signatário receberá um link por e-mail, podendo assinar digitalmente pelo celular, tablet ou computador — inclusive com o dedo ou caneta touch diretamente na tela. A assinatura eletrônica coletada possui validade jurídica nos termos da Lei nº 14.063/2020 e gera automaticamente um Certificado de Assinatura Digital com registro de data, hora, IP e código de verificação, dispensando o preenchimento manual do campo de assinatura acima.';
+const ASSINAFY = 'Este documento será encaminhado ao cliente para assinatura eletrônica no Portal do Cliente da Proper Compressores. O signatário entra com o seu acesso ao Portal e assina pelo celular, tablet ou computador — inclusive com o dedo ou caneta touch diretamente na tela. A assinatura eletrônica coletada possui validade jurídica nos termos da Lei nº 14.063/2020 e fica registrada com nome, CPF, e-mail, data, hora e endereço de rede (IP), dispensando o preenchimento manual do campo de assinatura acima.';
 
 function buildPdf(dias, valor, resp){
   const { jsPDF } = window.jspdf;
@@ -2389,7 +2389,7 @@ function buildPdf(dias, valor, resp){
   sigLine('Responsável no Cliente:', '');
   sigLine('Assinatura:', '');
 
-  // ── Nota Assinafy ──
+  // ── Nota da assinatura (Portal do Cliente, #529) ──
   y += 2; head('SOBRE A ASSINATURA DESTE DOCUMENTO');
   para(ASSINAFY, 8, 'italic', 0);
 
