@@ -5674,6 +5674,10 @@ CONFERE.init({ concluir:'gerar', botao:'btnGerar' });   // máquina e cliente: a
   // ⚠ SOBRESCREVE toast (guarda o motivo) e prepararTelaFinal (aqui a tela final não volta sozinha para lugar nenhum)
   var t0 = window.toast; window.toast = function (m) { ultimo = String(m || ''); return t0.apply(this, arguments); };
   window.prepararTelaFinal = function () {};
+  // Quem envia está esperando para pedir a assinatura: aqui o PDF e o fechamento vão direto ao Apps Script (segundos). Pelo caminho novo (FCX_V1, bucket e
+  // caixa) o termo só chega à pasta da OS na passada de 5 em 5 minutos. É a chave de volta do próprio FCX (fcx = off), lida só por ESTA página escondida.
+  // ⚠ SOBRESCREVE Storage.prototype.getItem (só o desta página, só para a chave 'fcx'; nada é gravado no navegador)
+  var g0 = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'fcx' ? 'off' : g0.apply(this, arguments); };
 
   async function pronto() {
     await carregarDados();                                                        // a leitura em curso, se já começou
