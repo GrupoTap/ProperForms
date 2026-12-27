@@ -5697,7 +5697,10 @@ CONFERE.init({ concluir:'gerar', botao:'btnGerar' });   // máquina e cliente: a
     var doc = lvDocForm05(String(m.dias), String(m.valor || '1.500,00'), String(m.resp || ''));
     diz({ f535: 'pdf', id: m.id, nome: 'Termo_Desmontagem_' + (_osNumero || _osId) + '.pdf', base64: doc.output('datauristring').split(',')[1] });
   }
+  function igual(m) { var c = _f5Campos || {}; return ['dias', 'valor', 'resp'].every(function (k) { return String(c[k] == null ? '' : c[k]).trim() === String(m[k] == null ? '' : m[k]).trim(); }); }
   async function gerarAqui(m) {
+    // o termo de antes ainda está subindo: responder "guardado" para outros valores mandaria o velho no lugar do novo
+    if (_sending && !igual(m)) throw new Error('Este computador ainda está enviando o termo gerado antes (' + ((_f5Campos || {}).dias || '?') + ' dias úteis, R$ ' + ((_f5Campos || {}).valor || '?') + '). Espere ele subir; depois feche e abra este quadro para conferir.');
     if (!_sending) {
       if (!f5NaFila()) throw new Error('Este navegador não guarda o envio. Abra o formulário.');
       campos(m); ultimo = '';
