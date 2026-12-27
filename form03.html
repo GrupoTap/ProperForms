@@ -2866,7 +2866,7 @@ async function enviar(){
   else { pgpEsperaLonga(null); }
   document.getElementById('app').style.display='none';
   const ok=document.getElementById('okScreen'); ok.style.display='';
-  document.getElementById('okSub').textContent=_osId?CONFERE.dito(window._tarDireta)+' Gere o PDF para anexar ao laudo.':'Fotos salvas no Drive — gere o PDF. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
+  document.getElementById('okSub').textContent=_osId?CONFERE.dito(window._tarDireta):'Fotos salvas no Drive — gere o PDF. Sem OS vinculada, os dados do formulário NÃO ficam no sistema.';
   prepararTelaFinal(!!(_osId && window._tarDireta && window._tarDireta.concluida === false));   // #525
 }
 
@@ -4888,7 +4888,7 @@ function lvDocPeritagem(){
     ['Cliente', id.cliente], ['Técnico', id.tecnico],
     ['Equipamento / TAG', id.equipamento], ['Modelo / Série', id.modelo],
     ['Horímetro', id.horimetro]
-  ], { pularVazio:false, kw:44 });
+  ].concat(id.ano ? [['Ano de fabricação', id.ano]] : []), { pularVazio:false, kw:44 });   // #527: ano vazio não imprime linha
 
   /* gateway — era a linha "◆ Tipo de unidade: Parafuso". O losango não existe
      na fonte padrão do jsPDF; virou caixa de opções desenhada. */
