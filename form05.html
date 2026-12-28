@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <!--
   ════════════════════════════════════════════════════════════════════════════
+  #535 — O PCM PEDE O TERMO SEM ABRIR ESTA TELA (ProperCare-backlog#535)
+  · Bloco TERMO_PCM_V1, no fim do arquivo: com ?pcm=1, dentro do PCM, os 3 campos vêm do quadro
+    "Enviar o termo de desmontagem" e o termo sai pelo mesmo gerar() e pela mesma fila.
+  · Aberto como sempre (PCF, PCM ou avulso): nada muda.
+  Zero GAS, zero SQL.
+  ════════════════════════════════════════════════════════════════════════════
+-->
+<!--
+  ════════════════════════════════════════════════════════════════════════════
   #528 — O TERMO NÃO SAI SEM CLIENTE E MÁQUINA (ProperCare-backlog#528)
   · Com a OS ainda carregando, "Gerar termo" espera a leitura (barra de espera) e gera depois.
   · Leitura com erro (ou OS sem cliente/máquina): botão "↻ Buscar os dados da OS de novo" e campos
@@ -5721,5 +5730,77 @@ window.CONFERE = (function(){
 CONFERE.init({ concluir:'gerar', botao:'btnGerar' });   // máquina e cliente: a #528 já confere dentro do gerar
 </script>
 <!-- ████ FIM CONFERE_V1 · ligação ████ -->
+<!-- ████ INICIO TERMO_PCM_V1 · O PCM PEDE O TERMO SEM ABRIR ESTA TELA · ProperCare-backlog#535 ████ -->
+<script>
+/* TERMO_PCM_V1 (ProperCare-backlog#535). Só liga com ?pcm=1 e DENTRO de uma página da mesma origem (o quadro "Enviar o termo de desmontagem" do PCM).
+   Fora disso nada muda. O quadro manda os 3 campos; quem monta o PDF, guarda o envio e fecha a tarefa é o gerar() de sempre (mesma fila, mesmo termo).
+   Recebe {t535:'ver'|'gerar', id, dias, valor, resp}. Responde {f535: …}:
+     'pronto' {resp, falta:[…], andamento} · 'pdf' {id, base64, nome} · 'guardado' {id} (o PDF e o fechamento estão na fila deste computador) ·
+     'fila' {pend, travados} · 'erro' {id, txt}. O que o toast diria vai no 'erro': ninguém vê esta tela. */
+(function () {
+  'use strict';
+  var P = new URLSearchParams(location.search), pai = window.parent;
+  if (P.get('pcm') !== '1' || pai === window) return;
+  var ultimo = '', ocupado = false, tFila = 0;
+  function diz(o) { try { pai.postMessage(o, location.origin); } catch (e) { console.warn('[TERMO_PCM]', e && e.message); } }
+  function espera(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  // ⚠ SOBRESCREVE toast (guarda o motivo) e prepararTelaFinal (aqui a tela final não volta sozinha para lugar nenhum)
+  var t0 = window.toast; window.toast = function (m) { ultimo = String(m || ''); return t0.apply(this, arguments); };
+  window.prepararTelaFinal = function () {};
+  // Quem envia está esperando para pedir a assinatura: aqui o PDF e o fechamento vão direto ao Apps Script (segundos). Pelo caminho novo (FCX_V1, bucket e
+  // caixa) o termo só chega à pasta da OS na passada de 5 em 5 minutos. É a chave de volta do próprio FCX (fcx = off), lida só por ESTA página escondida.
+  // ⚠ SOBRESCREVE Storage.prototype.getItem (só o desta página, só para a chave 'fcx'; nada é gravado no navegador)
+  var g0 = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === 'fcx' ? 'off' : g0.apply(this, arguments); };
+
+  async function pronto() {
+    await carregarDados();                                                        // a leitura em curso, se já começou
+    for (var i = 0; i < 40 && window.PS && !PS.ready(); i++) await espera(100);    // o rascunho deste termo volta depois do banco do aparelho
+    await espera(300);
+    diz({ f535: 'pronto', resp: val('f_resp'), falta: f5Falta(), semOs: !state.os, andamento: _sending });
+    if (_sending) fila();
+  }
+  function campos(m) {
+    document.getElementById('f_dias').value = String(m.dias == null ? '' : m.dias);
+    document.getElementById('f_valor').value = String(m.valor || '');
+    document.getElementById('f_resp').value = String(m.resp || '');
+  }
+  async function ver(m) {
+    if (f5Falta().length) throw new Error('A OS está sem ' + f5Falta().join(' e ') + '.');
+    await pgpEnsureLibsPDF();
+    var doc = lvDocForm05(String(m.dias), String(m.valor || '1.500,00'), String(m.resp || ''));
+    diz({ f535: 'pdf', id: m.id, nome: 'Termo_Desmontagem_' + (_osNumero || _osId) + '.pdf', base64: doc.output('datauristring').split(',')[1] });
+  }
+  function igual(m) { var c = _f5Campos || {}; return ['dias', 'valor', 'resp'].every(function (k) { return String(c[k] == null ? '' : c[k]).trim() === String(m[k] == null ? '' : m[k]).trim(); }); }
+  async function gerarAqui(m) {
+    // o termo de antes ainda está subindo: responder "guardado" para outros valores mandaria o velho no lugar do novo
+    if (_sending && !igual(m)) throw new Error('Este computador ainda está enviando o termo gerado antes (' + ((_f5Campos || {}).dias || '?') + ' dias úteis, R$ ' + ((_f5Campos || {}).valor || '?') + '). Espere ele subir; depois feche e abra este quadro para conferir.');
+    if (!_sending) {
+      if (!f5NaFila()) throw new Error('Este navegador não guarda o envio. Abra o formulário.');
+      campos(m); ultimo = '';
+      await window.gerar();
+      if (!_sending) throw new Error(ultimo || 'O termo não foi gerado. Abra o formulário para ver o que falta.');
+    }
+    diz({ f535: 'guardado', id: m.id });
+    fila();
+  }
+  async function fila() {
+    clearTimeout(tFila);
+    var js = []; try { js = await PS.jobsOf(_draftId); } catch (e) {}
+    var pend = js.filter(function (j) { return j.status === 'pending'; }).length, trav = js.filter(function (j) { return j.status === 'dead'; }).length;
+    diz({ f535: 'fila', pend: pend, travados: trav });
+    if (pend || trav) tFila = setTimeout(fila, 1500);
+  }
+  window.addEventListener('message', function (ev) {
+    var m = ev.data;
+    if (ev.source !== pai || ev.origin !== location.origin || !m || !m.t535 || ocupado) return;
+    ocupado = true;
+    Promise.resolve().then(function () { return m.t535 === 'ver' ? ver(m) : m.t535 === 'gerar' ? gerarAqui(m) : null; })
+      .catch(function (e) { diz({ f535: 'erro', id: m.id, txt: (e && e.message) || String(e) }); })
+      .then(function () { ocupado = false; });
+  });
+  pronto().catch(function (e) { diz({ f535: 'erro', id: '', txt: (e && e.message) || String(e) }); });
+})();
+</script>
+<!-- ████ FIM TERMO_PCM_V1 ████ -->
 </body>
 </html>
