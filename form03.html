@@ -379,6 +379,79 @@ form03.html — 13/07/2026 — Peritagem Mecânica STANDALONE (separado do perit
 })();
 </script>
 <!-- ████ FIM ENVREG_V1 ████ -->
+<!-- ████ LEITB_V1 · ⚡ AS MÁQUINAS DA OS E O ESTADO DA TAREFA VÊM DO BANCO · ProperCare-backlog#1065 ████ -->
+<script>
+/* LEITB_V1 — ProperCare-backlog#1065 (parte 3 da #1059). Bloco IDÊNTICO nos formulários (fonte: entregas/1065/forms_bloco.html do backlog),
+   logo depois do ENVREG_V1. Embrulha o fetch: a pergunta ao Apps Script por getMaquinasByOS (sem as peças) ou formEstadoTarefa é respondida
+   pelo banco (pc_form_os · pc_form_tarefa), no MESMO formato. Todo outro envio passa direto, com os mesmos argumentos.
+   Sem crachá, sem o SQL, cópia da planilha atrasada, chave desligada no banco, prazo ou erro ⇒ o Apps Script responde, como antes.
+   Chave de volta: LEITB.chave = off (localStorage), na hora. */
+(function () {
+  'use strict';
+  if (window.LEITB) return;
+  var orig = window.fetch;
+  if (typeof orig !== 'function') return;
+  var L = window.LEITB = { versao: 'LEITB_V1', chave: 'forms_banco1065', prazo: 5000, pausa: 0, banco: 0, ultimo: {}, erros: [] };
+  var SUPA = 'https://mxczeemglrehadjualvi.supabase.co';
+  var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im14Y3plZW1nbHJlaGFkanVhbHZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ0Mjg4NzUsImV4cCI6MjEwMDAwNDg3NX0.TPToXpuPS6PvNzADaFqc7r7P9TIsS4DtGwm-n-0IXDw';   // chave anon (pública)
+  var GAS = /^https:\/\/script\.google(?:usercontent)?\.com\//;
+  var FN = { getMaquinasByOS: 'pc_form_os', formEstadoTarefa: 'pc_form_tarefa' };
+
+  function ligado() { try { return localStorage.getItem(L.chave) !== 'off'; } catch (e) { return true; } }
+  // o crachá do login com PIN, do MESMO usuário e com mais de 1 min de vida
+  function cracha() {
+    try {
+      var s = JSON.parse(localStorage.getItem('proper_session') || sessionStorage.getItem('proper_session') || 'null'), uid = s && (s.id_tecnico || (s.tecnico && s.tecnico.id));
+      if (!s || !s.supa_token || !uid) return null;
+      var c = JSON.parse(atob(String(s.supa_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) || {};
+      return String(c.sub) === String(uid) && c.pc_pin === '1' && (c.exp || 0) - Date.now() / 1000 > 60 ? s.supa_token : null;
+    } catch (e) { return null; }
+  }
+  // este aparelho gravou e a cópia da planilha não acompanhou: {} = não · desde quando e em que abas · null = não se sabe (Apps Script)
+  function janela() {
+    try {
+      var ate = Number(localStorage.getItem('pc_janela_ate') || 0); if (!(ate > Date.now())) return {};
+      var j = JSON.parse(localStorage.getItem('pc_janela_desde') || 'null');
+      return j && Number(j.a) === ate && Number(j.d) > 0 ? { desde: new Date(Number(j.d)).toISOString(), abas: Array.isArray(j.abas) ? j.abas : null } : null;
+    } catch (e) { return null; }
+  }
+  function pedido(url, op) {
+    if (!op || String(op.method || '').toUpperCase() !== 'POST' || typeof op.body !== 'string' || op.body.length > 5000) return null;
+    if (!GAS.test(String((url && url.url) || url)) || !/getMaquinasByOS|formEstadoTarefa/.test(op.body)) return null;
+    var b = null; try { b = JSON.parse(op.body); } catch (e) { return null; }
+    if (!b || !FN[b.action] || (b.action === 'getMaquinasByOS' && String(b.sem_pecas) !== 'true')) return null;
+    var p = {}; ['os_id', 'id_os', 'numero_os', 'tarefa_id', 'form_uid', 'sem_pecas', 'com_presenca', 'id_tecnico', 'tecnico'].forEach(function (k) { if (b[k] !== undefined && b[k] !== null) p[k] = b[k]; });
+    return { acao: b.action, p: p };
+  }
+  function perguntar(q, tok) {
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, t = 0;
+    var vence = new Promise(function (_, erro) { t = setTimeout(function () { if (ctl) ctl.abort(); erro(new Error('demorou demais')); }, L.prazo); });
+    var ida = orig.call(window, SUPA + '/rest/v1/rpc/' + FN[q.acao], { method: 'POST', signal: ctl ? ctl.signal : undefined, body: JSON.stringify({ p: q.p }),
+      headers: { apikey: ANON, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' } }).then(function (r) {
+      if (r.ok) return r.json();
+      var e = new Error('HTTP ' + r.status); e.http = r.status; throw e;
+    });
+    return Promise.race([ida, vence]).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+  window.fetch = function (url, op) {
+    var eu = this === undefined ? window : this, args = arguments, q = null, tok = null, d = null;
+    try {
+      q = ligado() && Date.now() >= L.pausa && navigator.onLine !== false ? pedido(url, op) : null;
+      if (q) { tok = cracha(); d = janela(); if (d && d.desde) q.p.desde = d.desde; if (d && d.abas) q.p.abas = d.abas; }
+    } catch (e) { q = null; }
+    if (!q || !tok || d === null) { if (q) L.ultimo[q.acao] = tok ? 'janela' : 'sem crachá'; return orig.apply(eu, args); }
+    return perguntar(q, tok).then(function (r) {
+      if (r && r.ok === true && r.r && r.r.status === 'ok') { L.banco++; L.ultimo[q.acao] = 'banco'; return new Response(JSON.stringify(r.r), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+      L.ultimo[q.acao] = (r && r.motivo) || 'sem resposta'; return null;
+    }).catch(function (e) {
+      L.ultimo[q.acao] = String((e && e.message) || e); L.erros.push(q.acao + ': ' + L.ultimo[q.acao]); if (L.erros.length > 20) L.erros.shift();
+      if (e.http !== 401 && e.http !== 403) L.pausa = Date.now() + (e.http === 404 ? 600000 : 30000);   // sem o SQL, ou banco lento: não insiste
+      return null;
+    }).then(function (resp) { return resp || orig.apply(eu, args); });
+  };
+})();
+</script>
+<!-- ████ FIM LEITB_V1 ████ -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!--
   ══════════════════════════════════════════════════════════════════════
